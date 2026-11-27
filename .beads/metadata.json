@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "wame",
+  "project_id": "d2d1c912-a1d2-4076-8d44-c9bbe7617639"
+}
