@@ -1,0 +1,52 @@
+---
+source: tests/tools_search.rs
+expression: context
+---
+{
+  "anchor_id": 2,
+  "messages": [
+    {
+      "chat_id": 1,
+      "chat_name": "Harbor",
+      "direction": "in",
+      "id": 1,
+      "kind": "text",
+      "sender": {
+        "jid": "15550001111@s.whatsapp.net",
+        "name": "Camila"
+      },
+      "text": "alpha before the cape",
+      "ts": "TS"
+    },
+    {
+      "chat_id": 1,
+      "chat_name": "Harbor",
+      "direction": "out",
+      "id": 2,
+      "kind": "image",
+      "media": {
+        "name": "hill.jpg",
+        "size": 12
+      },
+      "reply_to": 1,
+      "sender": "me",
+      "text": "lantern on the hill",
+      "ts": "TS"
+    },
+    {
+      "chat_id": 1,
+      "chat_name": "Harbor",
+      "deleted": true,
+      "direction": "in",
+      "id": 3,
+      "kind": "text",
+      "sender": {
+        "jid": "15550001111@s.whatsapp.net",
+        "name": "Camila"
+      },
+      "text": "alpha after UNIQUE_BODY_z9",
+      "ts": "TS"
+    }
+  ],
+  "truncated": false
+}

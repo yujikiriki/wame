@@ -172,7 +172,7 @@ fn allow_schema_null(schema: &mut schemars::Schema) {
     }
 }
 
-/// ISO 8601 timestamp with a numeric offset, for example `2026-03-14T21:05:00-05:00`.
+/// ISO 8601 timestamp with a numeric offset, for example 2026-03-14T21:05:00-05:00.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Timestamp(pub String);
@@ -190,7 +190,7 @@ pub enum ChatRef {
     Name(String),
 }
 
-/// `in` or `out`.
+/// in or out.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
@@ -198,7 +198,7 @@ pub enum Direction {
     Out,
 }
 
-/// Message type stored on [`MessageOut::kind`].
+/// Message type stored on MessageOut kind.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MessageKind {
@@ -217,14 +217,14 @@ pub enum MessageKind {
     Other,
 }
 
-/// The sender literal `"me"`.
+/// The sender literal me.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Me {
     #[serde(rename = "me")]
     Me,
 }
 
-/// `"me"`, or another person (`name` may be null).
+/// me, or another person (name may be null).
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Sender {
@@ -237,7 +237,7 @@ pub enum Sender {
 pub struct Media {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Bytes. `Some(0)` is an empty file.
+    /// Bytes. A size of 0 is an empty file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<i64>,
 }
@@ -267,7 +267,7 @@ pub struct MessageOut {
     pub deleted: bool,
 }
 
-/// One page of `T`. `next_cursor` is omitted when this is the last page.
+/// One page of items. next_cursor is omitted when this is the last page.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Page<T> {
     pub items: Vec<T>,
@@ -276,7 +276,7 @@ pub struct Page<T> {
     pub truncated: bool,
 }
 
-/// `direct`, `group`, or `broadcast`.
+/// direct, group, or broadcast.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatKind {
@@ -285,7 +285,7 @@ pub enum ChatKind {
     Broadcast,
 }
 
-/// Sort for [`ListChatsParams`]. Omitted means [`ChatSort::LastMessage`].
+/// Sort for list_chats. Omitted means last message.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatSort {
@@ -295,7 +295,7 @@ pub enum ChatSort {
     Count,
 }
 
-/// Arguments for `list_chats`.
+/// Arguments for list_chats.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListChatsParams {
     /// Name substring. Omitted means every name.
@@ -303,7 +303,7 @@ pub struct ListChatsParams {
     pub query: Option<String>,
     #[serde(default)]
     pub kind: Option<ChatKind>,
-    /// `YYYY-MM-DD` or a full [`Timestamp`].
+    /// YYYY-MM-DD or a full timestamp.
     #[serde(default)]
     pub active_since: Option<String>,
     /// Omitted or null means false.
@@ -324,7 +324,7 @@ pub struct ListChatsParams {
     pub cursor: Option<Cursor>,
 }
 
-/// One chat in `list_chats`.
+/// One chat in list_chats.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChatOut {
     pub id: i64,
@@ -336,7 +336,7 @@ pub struct ChatOut {
     pub archived: bool,
 }
 
-/// `asc` or `desc`. Omitted means [`MessageOrder::Asc`].
+/// asc or desc. Omitted means ascending.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MessageOrder {
@@ -345,17 +345,17 @@ pub enum MessageOrder {
     Desc,
 }
 
-/// Arguments for `get_chat_messages`.
+/// Arguments for get_chat_messages.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GetChatMessagesParams {
     pub chat: ChatRef,
-    /// Inclusive. `YYYY-MM-DD` or a full [`Timestamp`].
+    /// Inclusive. YYYY-MM-DD or a full timestamp.
     #[serde(default)]
     pub after: Option<String>,
-    /// Exclusive. `YYYY-MM-DD` or a full [`Timestamp`].
+    /// Exclusive. YYYY-MM-DD or a full timestamp.
     #[serde(default)]
     pub before: Option<String>,
-    /// JID, display name, or `"me"`.
+    /// JID, display name, or me.
     #[serde(default)]
     pub sender: Option<String>,
     #[serde(default)]
@@ -374,7 +374,7 @@ pub struct GetChatMessagesParams {
     pub cursor: Option<Cursor>,
 }
 
-/// `relevance` or `date`. Omitted means [`Rank::Relevance`].
+/// relevance or date. Omitted means relevance.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Rank {
@@ -383,20 +383,20 @@ pub enum Rank {
     Date,
 }
 
-/// Arguments for `search_messages`.
+/// Arguments for search_messages.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SearchMessagesParams {
     pub query: String,
     #[serde(default, deserialize_with = "deserialize_or_default")]
     #[schemars(transform = allow_schema_null)]
     pub chats: Vec<ChatRef>,
-    /// JID, display name, or `"me"`.
+    /// JID, display name, or me.
     #[serde(default)]
     pub sender: Option<String>,
-    /// Inclusive. `YYYY-MM-DD` or a full [`Timestamp`].
+    /// Inclusive. YYYY-MM-DD or a full timestamp.
     #[serde(default)]
     pub after: Option<String>,
-    /// Exclusive. `YYYY-MM-DD` or a full [`Timestamp`].
+    /// Exclusive. YYYY-MM-DD or a full timestamp.
     #[serde(default)]
     pub before: Option<String>,
     #[serde(default)]
@@ -418,7 +418,7 @@ pub struct SearchMessagesParams {
     pub cursor: Option<Cursor>,
 }
 
-/// One search hit. `snippet` wraps each match in `[` `]`.
+/// One search hit. The snippet wraps each match in square brackets.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Hit {
     pub message: MessageOut,
@@ -426,7 +426,7 @@ pub struct Hit {
     pub snippet: String,
 }
 
-/// Arguments for `get_message_context`.
+/// Arguments for get_message_context.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GetMessageContextParams {
     pub message_id: i64,
@@ -451,9 +451,11 @@ pub struct GetMessageContextParams {
 pub struct MessageContext {
     pub anchor_id: i64,
     pub messages: Vec<MessageOut>,
+    /// True when the window was shortened to fit the call limits.
+    pub truncated: bool,
 }
 
-/// Arguments for `list_contacts`.
+/// Arguments for list_contacts.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ListContactsParams {
     /// Name substring. Omitted means every name.
@@ -477,7 +479,7 @@ pub struct ContactChat {
     pub name: String,
 }
 
-/// One person in `list_contacts`.
+/// One person in list_contacts.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ContactOut {
     pub jid: String,
@@ -487,7 +489,7 @@ pub struct ContactOut {
     pub chats: Vec<ContactChat>,
 }
 
-/// One `get_stats` metric. Omitted `metrics` means every variant, in this order.
+/// One get_stats metric. Omitted metrics means every variant, in this order.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Metric {
@@ -499,7 +501,7 @@ pub enum Metric {
     Starters,
 }
 
-/// `chat` or `contact`.
+/// chat or contact.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupBy {
@@ -507,7 +509,7 @@ pub enum GroupBy {
     Contact,
 }
 
-/// `get_stats` scope. Omitted means the whole account.
+/// get_stats scope. Omitted means the whole account.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StatsScope {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -517,18 +519,18 @@ pub struct StatsScope {
     pub contact: Option<String>,
 }
 
-/// Arguments for `get_stats`.
+/// Arguments for get_stats.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GetStatsParams {
     #[serde(default)]
     pub scope: Option<StatsScope>,
-    /// Inclusive. `YYYY-MM-DD` or a full [`Timestamp`].
+    /// Inclusive. YYYY-MM-DD or a full timestamp.
     #[serde(default)]
     pub after: Option<String>,
-    /// Exclusive. `YYYY-MM-DD` or a full [`Timestamp`].
+    /// Exclusive. YYYY-MM-DD or a full timestamp.
     #[serde(default)]
     pub before: Option<String>,
-    /// Omitted, null, or `[]` means every [`Metric`], in contract order.
+    /// Omitted, null, or an empty list means every metric, in contract order.
     #[serde(default = "all_metrics", deserialize_with = "deserialize_metrics")]
     #[schemars(transform = allow_schema_null)]
     pub metrics: Vec<Metric>,
@@ -540,7 +542,7 @@ pub struct GetStatsParams {
     pub top: u32,
 }
 
-/// `in`, `out`, and `total` message counts.
+/// in, out, and total message counts.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Counts {
     #[serde(rename = "in")]
@@ -552,7 +554,7 @@ pub struct Counts {
 /// One calendar month in the Mac's local time zone.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct MonthCount {
-    /// `YYYY-MM`.
+    /// YYYY-MM.
     pub month: String,
     #[serde(rename = "in")]
     pub incoming: i64,
@@ -562,7 +564,7 @@ pub struct MonthCount {
 /// Median time for the other party to reply to the user.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ReplyTime {
-    /// Null when `samples` is 0.
+    /// Null when samples is 0.
     pub median_seconds: Option<i64>,
     pub samples: i64,
 }
@@ -595,21 +597,21 @@ pub struct StatsMetrics {
     pub starters: Option<Starters>,
 }
 
-/// `{id, name}` of a chat group.
+/// id and name of a chat group.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChatKey {
     pub id: i64,
     pub name: String,
 }
 
-/// `{jid, name}` of a contact group.
+/// jid and name of a contact group.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ContactKey {
     pub jid: String,
     pub name: String,
 }
 
-/// `key` inside one stats group: a chat or a contact.
+/// key inside one stats group: a chat or a contact.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum GroupKey {
@@ -617,7 +619,7 @@ pub enum GroupKey {
     Contact { contact: ContactKey },
 }
 
-/// One grouped stats row. Metric fields sit beside `key`.
+/// One grouped stats row. Metric fields sit beside key.
 #[derive(Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StatsGroup {
     pub key: GroupKey,
@@ -625,10 +627,10 @@ pub struct StatsGroup {
     pub metrics: StatsMetrics,
 }
 
-/// `get_stats` output.
+/// get_stats output.
 ///
-/// Without `group_by`, set [`Stats::metrics`] and leave `groups` empty.
-/// With `group_by`, set `groups` and leave `metrics` empty. The top `top` groups
+/// Without group_by, set metrics and leave groups empty.
+/// With group_by, set groups and leave metrics empty. The top groups
 /// are already selected by the caller.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Stats {
@@ -638,11 +640,11 @@ pub struct Stats {
     pub groups: Option<Vec<StatsGroup>>,
 }
 
-/// Arguments for `get_sync_status`. The tool takes none.
+/// Arguments for get_sync_status. The tool takes none.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GetSyncStatusParams {}
 
-/// `get_sync_status` output. Timestamp fields are null when the index has none.
+/// get_sync_status output. Timestamp fields are null when the index has none.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SyncStatus {
     pub last_sync_at: Option<Timestamp>,
@@ -1170,11 +1172,13 @@ mod tests {
         let context = MessageContext {
             anchor_id: 2,
             messages: vec![first, second],
+            truncated: false,
         };
         assert_eq!(
             to_json(&context),
             json!({
                 "anchor_id": 2,
+                "truncated": false,
                 "messages": [
                     {
                         "id": 2,

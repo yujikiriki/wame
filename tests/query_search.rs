@@ -518,6 +518,7 @@ fn equal_text_pages_once_in_both_rankings() {
         Some(Key::Relevance { rank, id }) => {
             assert_eq!(id, 1);
             assert_eq!(rank, bm25(&conn, "alpha", 1));
+            assert_eq!(first.hits.last().expect("hit").score, rank);
         }
         other => panic!("expected a relevance cursor, got {other:?}"),
     }
@@ -1230,6 +1231,7 @@ proptest! {
                 (Some(Key::Relevance { rank: key_rank, id }), Rank::Relevance) => {
                     prop_assert_eq!(*id, expected[end - 1].id);
                     prop_assert_eq!(*key_rank, scores[id]);
+                    prop_assert_eq!(page.hits.last().expect("hit").score, *key_rank);
                 }
                 (Some(Key::Date { ts, id }), Rank::Date) => {
                     prop_assert_eq!(*id, expected[end - 1].id);
