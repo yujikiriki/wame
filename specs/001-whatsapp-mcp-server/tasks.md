@@ -110,7 +110,7 @@ expected chats and hits, and the source files are byte-identical before and afte
 **Independent Test**: on the fixture index, both tools return expected rows; paging both ways
 returns every message exactly once
 
-- [ ] T030 [P] [US3] Implement `src/index/query/messages.rs` (FR-017, FR-024): one chat's messages, filters (dates, sender jid/name/"me", direction), `asc`/`desc`, keyset paging on (ts, id) in both directions; tests in `tests/query_messages.rs` incl. 1,000 messages paged both ways exactly once and ISO output via `to_iso` (FR-025)
+- [X] T030 [P] [US3] Implement `src/index/query/messages.rs` (FR-017, FR-024): one chat's messages, filters (dates, sender jid/name/"me", direction), `asc`/`desc`, keyset paging on (ts, id) in both directions; tests in `tests/query_messages.rs` incl. 1,000 messages paged both ways exactly once and ISO output via `to_iso` (FR-025)
 - [ ] T031 [US3] Add `list_chats` and `get_chat_messages` to `src/mcp/server.rs` (chat refs via chatref with candidate errors, bounding, audit); tests in `tests/tools_chats.rs` (insta, ambiguous-name error, cursor continuation). Depends on T020, T027, T030
 
 ---
