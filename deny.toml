@@ -1,0 +1,54 @@
+# Supply-chain policy for wa-mcp.
+# Bans: research.md R19, constitution II, FR-034.
+# `scripts/gate.sh` runs `cargo deny check bans`.
+# `cargo deny check advisories` and `cargo deny check licenses` use the
+# sections below (cargo-deny 0.22).
+
+[graph]
+# Check the feature set selected in Cargo.toml (rmcp default-features = false).
+all-features = false
+
+[advisories]
+# Vulnerability advisories always fail this check on cargo-deny 0.22.
+unmaintained = "workspace"
+unsound = "workspace"
+yanked = "warn"
+ignore = []
+
+[licenses]
+confidence-threshold = 0.8
+# Dev-dependencies are part of `cargo test`.
+include-dev = true
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+# Unpublished workspace crates are this binary, not third-party code.
+[licenses.private]
+ignore = true
+
+[bans]
+deny = [
+    { crate = "reqwest", reason = "no network (constitution II, FR-034)" },
+    { crate = "hyper", reason = "no network (constitution II, FR-034)" },
+    { crate = "h2", reason = "no network (constitution II, FR-034)" },
+    { crate = "ureq", reason = "no network (constitution II, FR-034)" },
+    { crate = "isahc", reason = "no network (constitution II, FR-034)" },
+    { crate = "curl", reason = "no network (constitution II, FR-034)" },
+    { crate = "openssl", reason = "no TLS (constitution II, FR-034)" },
+    { crate = "native-tls", reason = "no TLS (constitution II, FR-034)" },
+    { crate = "rustls", reason = "no TLS (constitution II, FR-034)" },
+    { crate = "axum", reason = "no HTTP server (constitution II, FR-034)" },
+    { crate = "tower-http", reason = "no HTTP (constitution II, FR-034)" },
+    { crate = "tungstenite", reason = "no network (constitution II, FR-034)" },
+    { crate = "openssl-sys", reason = "no TLS (constitution II, FR-034)" },
+    { crate = "hyper-util", reason = "no HTTP (constitution II, FR-034)" },
+    { crate = "tokio-rustls", reason = "no TLS (constitution II, FR-034)" },
+    { crate = "tokio-tungstenite", reason = "no network (constitution II, FR-034)" },
+]
