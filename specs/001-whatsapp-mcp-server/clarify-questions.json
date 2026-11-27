@@ -1,0 +1,148 @@
+{
+  "questions": [
+    {
+      "id": "Q1",
+      "severity": "critical",
+      "question": "When the user excludes a contact, what must disappear from the index and every output?",
+      "why": "Exclusion is a privacy guarantee (FR-036, constitution Principle II); the wrong reading leaks a person's messages or hides chats the user wanted.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Their direct chat and all their messages inside groups; the groups themselves stay"},
+        {"key": "B", "text": "Only their direct chat"},
+        {"key": "C", "text": "Every chat they belong to, groups included"}
+      ],
+      "recommended": "A",
+      "reasoning": "Removes everything the person wrote without hiding shared groups the user still wants to query."
+    },
+    {
+      "id": "Q2",
+      "severity": "critical",
+      "question": "When a message already indexed with text is later 'deleted for everyone', what does the index keep?",
+      "why": "Privacy and correctness: keeping the text preserves something the sender retracted, and it breaks FR-015 (incremental sync must equal a full rebuild, which never sees the text).",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Erase the text; keep the message as type 'deleted' with time and sender"},
+        {"key": "B", "text": "Keep the previously indexed text and mark it deleted"}
+      ],
+      "recommended": "A",
+      "reasoning": "Matches what WhatsApp shows, honours the sender's retraction, and keeps incremental equal to full."
+    },
+    {
+      "id": "Q3",
+      "severity": "critical",
+      "question": "Several WhatsApp source fields are unverified against a real database; how should implementation treat them before the owner's schema recon?",
+      "why": "Decides the data model and whether implementation can start now; the recon reads the owner's real database, so no automated agent can do it.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Build now: fields confirmed by wrap2026 are required, every unverified field is optional with graceful fallback; the recon is an owner-run task that adjusts the mapping"},
+        {"key": "B", "text": "Block implementation until the owner delivers the schema recon"},
+        {"key": "C", "text": "Build now treating the full assumed layout as required"}
+      ],
+      "recommended": "A",
+      "reasoning": "Unblocks the work, keeps the schema guard honest, and confines real data to the owner."
+    },
+    {
+      "id": "Q4",
+      "severity": "high",
+      "question": "How should `serve` refresh a stale index at startup while staying read-only?",
+      "why": "The input says serve reads only the index (opened read-only) yet also syncs at startup; the choice changes visible behaviour and the process model.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "serve launches `wa-mcp sync` as a separate child process; serve's own connections stay read-only"},
+        {"key": "B", "text": "Drop startup sync from v1; rely on manual sync and the background job"},
+        {"key": "C", "text": "serve runs the sync in-process with its own writer connection"}
+      ],
+      "recommended": "A",
+      "reasoning": "Keeps the input's freshness behaviour, reuses sync unchanged, and keeps serve read-only."
+    },
+    {
+      "id": "Q5",
+      "severity": "high",
+      "question": "How should Claude answer ranking questions such as 'Who do I text most after midnight?'",
+      "why": "get_stats returns aggregates for one scope only, so this sample question in SC-007 cannot be answered without a per-chat or per-contact breakdown.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Add an optional group_by (chat or contact) to get_stats that returns the top N groups for the requested metrics"},
+        {"key": "B", "text": "Claude calls get_stats once per chat"},
+        {"key": "C", "text": "Drop that question from SC-007"}
+      ],
+      "recommended": "A",
+      "reasoning": "One call answers the question; per-chat calls do not scale to hundreds of chats."
+    },
+    {
+      "id": "Q6",
+      "severity": "medium",
+      "question": "Which people does list_contacts return?",
+      "why": "Address-book entries who never chatted add noise and depend on an unverified source.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Only people who appear in at least one indexed chat"},
+        {"key": "B", "text": "Everyone in the address book plus chat participants"}
+      ],
+      "recommended": "A",
+      "reasoning": "The tool is about conversations; the address book only supplies names."
+    },
+    {
+      "id": "Q7",
+      "severity": "medium",
+      "question": "In allowlist mode, what happens to a chat that is both allowed and excluded?",
+      "why": "Conflicting scope settings must resolve predictably.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Exclusion wins"},
+        {"key": "B", "text": "Allowlist wins"}
+      ],
+      "recommended": "A",
+      "reasoning": "The safe default for a privacy control."
+    },
+    {
+      "id": "Q8",
+      "severity": "medium",
+      "question": "How do source type codes without a matching output type (link, voice vs audio) map?",
+      "why": "The known codes include 'link' and a combined 'voice or audio', which the output type list does not match one to one.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "link maps to text; code 3 maps to voice; audio and call apply only to codes confirmed by the owner's recon"},
+        {"key": "B", "text": "Add a 'link' type to the output list"}
+      ],
+      "recommended": "A",
+      "reasoning": "Keeps the published type list unchanged and adds nothing speculative."
+    },
+    {
+      "id": "Q9",
+      "severity": "medium",
+      "question": "What does the background job run?",
+      "why": "The input pairs `sync --watch` (a long-running loop) with a launch agent StartInterval (periodic relaunch), which double-schedules.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "The launch agent runs plain `sync` every 900 seconds; `--watch` stays a manual foreground option"},
+        {"key": "B", "text": "The launch agent runs `sync --watch` as a kept-alive process"}
+      ],
+      "recommended": "A",
+      "reasoning": "Simplest: launchd does the scheduling, no long-running process."
+    },
+    {
+      "id": "Q10",
+      "severity": "low",
+      "question": "Is hashing search queries in the audit log on or off by default?",
+      "why": "The input mentions the option but not its default.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Off by default"},
+        {"key": "B", "text": "On by default"}
+      ],
+      "recommended": "A",
+      "reasoning": "The log is local, mode 0600, and holds the user's own queries; plain text keeps it useful for debugging."
+    },
+    {
+      "id": "Q11",
+      "severity": "medium",
+      "question": "On what hardware are the performance targets (SC-001 to SC-003) measured?",
+      "why": "Without a reference machine the targets cannot be checked.",
+      "kind": "short",
+      "options": [],
+      "recommended": "Developer's Apple Silicon Mac",
+      "reasoning": "The only machine v1 targets; measured with the synthetic 1-million-message fixture."
+    }
+  ]
+}

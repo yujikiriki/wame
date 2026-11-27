@@ -1,0 +1,43 @@
+{
+  "questions": [
+    {
+      "id": "R1",
+      "severity": "medium",
+      "question": "What type does a message with retained text carry after it is deleted for everyone?",
+      "why": "FR-009 keeps the old text while FR-007 lists a 'deleted' type; the two must agree.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "Keep its last known type and set deleted: true"},
+        {"key": "B", "text": "Change its type to 'deleted' and keep the text"}
+      ],
+      "recommended": "A",
+      "reasoning": "Keeps the information the user chose to retain; the flag already marks the deletion. Type 'deleted' remains for messages deleted before they were indexed."
+    },
+    {
+      "id": "R2",
+      "severity": "medium",
+      "question": "What happens when the child sync started by serve fails?",
+      "why": "Error path of the Q4 decision; Claude should learn the index may be stale.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "serve keeps answering and get_sync_status reports the child's exit code as a warning"},
+        {"key": "B", "text": "serve ignores the failure"}
+      ],
+      "recommended": "A",
+      "reasoning": "Freshness is visible to Claude without disturbing the session."
+    },
+    {
+      "id": "R3",
+      "severity": "medium",
+      "question": "With group_by = contact, how are the user's own messages attributed?",
+      "why": "Outgoing group messages have no single counterpart; 'Who do I text most' needs a rule.",
+      "kind": "choice",
+      "options": [
+        {"key": "A", "text": "A contact's group counts their incoming messages in every chat plus the user's outgoing messages in their direct chat"},
+        {"key": "B", "text": "Count only messages in direct chats"}
+      ],
+      "recommended": "A",
+      "reasoning": "Uses every message with an unambiguous counterpart and nothing guessed."
+    }
+  ]
+}

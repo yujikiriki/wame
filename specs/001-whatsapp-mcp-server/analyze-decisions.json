@@ -1,0 +1,12 @@
+{
+  "decisions": [
+    {"id": "E1", "decision": "A", "source": "human"},
+    {"id": "E2", "decision": "A", "source": "orchestrator"},
+    {"id": "E3", "decision": "A", "source": "orchestrator"},
+    {"id": "E4", "decision": "A", "source": "orchestrator"},
+    {"id": "E5", "decision": "A", "source": "orchestrator"},
+    {"id": "E6", "decision": "A", "source": "orchestrator"},
+    {"id": "E7", "decision": "A", "source": "orchestrator"},
+    {"id": "E8", "decision": "A", "source": "orchestrator"}
+  ]
+}

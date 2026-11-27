@@ -1,0 +1,26 @@
+{
+  "findings": [
+    {
+      "id": "R1",
+      "category": "Inconsistency",
+      "severity": "LOW",
+      "locations": ["quickstart.md:§2"],
+      "summary": "§2 attributed the exit-code and hash checks to sync_full only; they live in cli_sync, source_snapshot and cli_doctor.",
+      "question": "List every US1 test target in §2?",
+      "options": [{"key": "A", "text": "Name all six US1 test targets in the §2 command", "files": ["quickstart.md"]}],
+      "recommended": "A",
+      "reasoning": "Applied."
+    },
+    {
+      "id": "R2",
+      "category": "Underspecification",
+      "severity": "LOW",
+      "locations": ["tasks.md:T017", "contracts/cli.md:doctor"],
+      "summary": "doctor now snapshots into the app dir, which may not exist before install.",
+      "question": "Who creates the app dir for doctor?",
+      "options": [{"key": "A", "text": "Waive: snapshot.rs (T012) already creates the snapshot dir under the app dir via cli::paths, which creates the app dir 0700 when missing", "files": []}],
+      "recommended": "A",
+      "reasoning": "Already covered by T004/T012; no edit needed."
+    }
+  ]
+}

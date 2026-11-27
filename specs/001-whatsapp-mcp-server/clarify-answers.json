@@ -1,0 +1,16 @@
+{
+  "answers": [
+    {"id": "Q1", "answer": "B", "source": "human"},
+    {"id": "Q2", "answer": "B", "source": "human"},
+    {"id": "Q3", "answer": "A", "source": "human"},
+    {"id": "Q4", "answer": "A", "source": "human"},
+    {"id": "Q5", "answer": "A", "source": "human"},
+    {"id": "Q6", "answer": "A", "source": "orchestrator"},
+    {"id": "Q7", "answer": "A", "source": "orchestrator"},
+    {"id": "Q8", "answer": "A", "source": "orchestrator"},
+    {"id": "Q9", "answer": "A", "source": "orchestrator"},
+    {"id": "Q10", "answer": "A", "source": "orchestrator"},
+    {"id": "Q11", "answer": "Developer's Apple Silicon Mac", "source": "orchestrator"}
+  ],
+  "dropped": []
+}

@@ -1,0 +1,95 @@
+{
+  "findings": [
+    {
+      "id": "E1",
+      "category": "Constitution / Underspecification",
+      "severity": "HIGH",
+      "locations": ["contracts/cli.md:doctor check 3", "tasks.md:T017", "constitution II"],
+      "summary": "doctor's layout check does not say which file it inspects. Implemented naively it opens WhatsApp's live ChatStorage.sqlite with SQLite, which constitution II and FR-002 forbid.",
+      "question": "How must doctor check the source layout without opening WhatsApp's files with SQLite?",
+      "options": [
+        {"key": "A", "text": "doctor takes a snapshot (same code as sync), runs the schema guard on the copy and deletes it; the readability check is a plain file read; a test asserts the source hash is unchanged after doctor", "files": ["contracts/cli.md", "tasks.md"]},
+        {"key": "B", "text": "doctor skips the layout check and only reports the last sync's schema warnings from the index", "files": ["contracts/cli.md", "tasks.md", "spec.md"]}
+      ],
+      "recommended": "A",
+      "reasoning": "Keeps FR-027's layout check, reuses the snapshot code, and proves the guarantee with the existing hash test."
+    },
+    {
+      "id": "E2",
+      "category": "Inconsistency",
+      "severity": "MEDIUM",
+      "locations": ["plan.md:Project Structure tests/", "tasks.md"],
+      "summary": "plan.md lists tests/cli.rs, tests/tools.rs, tests/privacy.rs, tests/query_contacts_stats.rs; tasks.md splits them into per-command and per-tool files so parallel tasks own disjoint files.",
+      "question": "Align plan.md's test tree with tasks.md?",
+      "options": [{"key": "A", "text": "Replace plan.md's tests/ tree with the files tasks.md names", "files": ["plan.md"]}],
+      "recommended": "A",
+      "reasoning": "tasks.md's split is needed for disjoint parallel work."
+    },
+    {
+      "id": "E3",
+      "category": "Inconsistency",
+      "severity": "MEDIUM",
+      "locations": ["spec.md:User Story 2 Independent Test", "tasks.md:Phase 4"],
+      "summary": "US2's independent test says Claude lists the seven tools, but the US2 phase only registers search_messages and get_message_context; all seven exist after US6 (checked in T044).",
+      "question": "Reword US2's independent test?",
+      "options": [{"key": "A", "text": "US2 test: Claude lists search_messages and get_message_context; the seven-tool listing is checked in Polish (T044) and SC-007", "files": ["spec.md"]}],
+      "recommended": "A",
+      "reasoning": "Keeps each story independently testable without stub tools."
+    },
+    {
+      "id": "E4",
+      "category": "Inconsistency",
+      "severity": "MEDIUM",
+      "locations": ["tasks.md:T032"],
+      "summary": "T032 may edit src/index/sync.rs, which T039 also edits; this breaks disjoint file sets and the wording is conditional.",
+      "question": "Make T032 tests only?",
+      "options": [{"key": "A", "text": "T032 writes tests only; a failing scope test is reported against T015 for a fix round", "files": ["tasks.md"]}],
+      "recommended": "A",
+      "reasoning": "One owner per file at a time."
+    },
+    {
+      "id": "E5",
+      "category": "Underspecification",
+      "severity": "MEDIUM",
+      "locations": ["spec.md:FR-011", "research.md:R9", "data-model.md:state transitions"],
+      "summary": "Removing in-window messages that vanished from the source ('delete for me') is in research and data-model but not in the spec.",
+      "question": "State delete-for-me handling in FR-011?",
+      "options": [{"key": "A", "text": "Add to FR-011: a message inside the re-read window that no longer exists in the source is removed from the index", "files": ["spec.md"]}],
+      "recommended": "A",
+      "reasoning": "Needed for FR-015 (incremental equals full)."
+    },
+    {
+      "id": "E6",
+      "category": "Underspecification",
+      "severity": "MEDIUM",
+      "locations": ["data-model.md:Source ContactsV2.sqlite", "tasks.md:T010, T014"],
+      "summary": "The address-book source has no assumed table/column names ('columns per recon'), so T010 and T014 cannot implement the first step of FR-006.",
+      "question": "Which assumed names for the address book?",
+      "options": [{"key": "A", "text": "Assume ContactsV2.sqlite table ZWAADDRESSBOOKCONTACT with ZWHATSAPPID and ZFULLNAME, optional, confirmed by T003", "files": ["data-model.md"]}],
+      "recommended": "A",
+      "reasoning": "Optional with fallback per FR-003, so a wrong guess only skips that name source."
+    },
+    {
+      "id": "E7",
+      "category": "Coverage",
+      "severity": "MEDIUM",
+      "locations": ["tasks.md:T027", "research.md:R4"],
+      "summary": "A read-only connection to a WAL index after the writer closed (no -wal/-shm present) is an edge case not tested.",
+      "question": "Add the edge to T027's tests?",
+      "options": [{"key": "A", "text": "T027 tests a query through serve's read-only open on an index whose -wal and -shm files are absent", "files": ["tasks.md"]}],
+      "recommended": "A",
+      "reasoning": "Common state right after sync; failure would make serve unusable."
+    },
+    {
+      "id": "E8",
+      "category": "Inconsistency",
+      "severity": "LOW",
+      "locations": ["quickstart.md:§4"],
+      "summary": "quickstart names `cargo test --test privacy`; tasks create privacy_scope, privacy_runtime and privacy_tools.",
+      "question": "Fix the quickstart command?",
+      "options": [{"key": "A", "text": "Use `cargo test --test 'privacy_*'`-equivalent: list the three test targets", "files": ["quickstart.md"]}],
+      "recommended": "A",
+      "reasoning": "Commands in the guide must run."
+    }
+  ]
+}
