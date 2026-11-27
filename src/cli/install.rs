@@ -1,10 +1,12 @@
-//! Register the stdio server with Claude Desktop and Claude Code.
+//! Register the stdio server with Claude Desktop, Claude Code, and a launch agent.
+//!
+//! `WA_MCP_TEST`, when set, skips `launchctl bootstrap`.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::map::Entry;
@@ -26,6 +28,12 @@ the model provider as part of your conversation. Excluded chats are never sent."
 const PROMPT: &str = "Continue? [y/N]";
 
 const RESTART: &str = "Claude must be restarted.";
+
+const LAUNCH_AGENT_LABEL: &str = "dev.wa-mcp.sync";
+
+const LAUNCH_AGENT_INTERVAL: i64 = 900;
+
+const NEW_PLIST_MODE: u32 = 0o600;
 
 pub fn claude_registration_command(exe: &str) -> String {
     format!("claude mcp add whatsapp -- {} serve", shell_quote(exe))
@@ -61,19 +69,23 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         Some(_) => anyhow::bail!("HOME is empty"),
         None => anyhow::bail!("HOME is not set"),
     };
-    execute(&home, &args, io::stdin().lock(), &mut io::stdout().lock())
+    let load_launch_agent = std::env::var_os("WA_MCP_TEST").is_none();
+    execute(
+        &home,
+        &args,
+        load_launch_agent,
+        io::stdin().lock(),
+        &mut io::stdout().lock(),
+    )
 }
 
 fn execute(
     home: &Path,
     args: &Args,
+    load_launch_agent: bool,
     mut stdin: impl BufRead,
     stdout: &mut impl Write,
 ) -> anyhow::Result<()> {
-    if args.launch_agent {
-        anyhow::bail!("--launch-agent is not implemented yet");
-    }
-
     say(stdout, NOTICE)?;
     if !args.yes {
         say(stdout, PROMPT)?;
@@ -94,6 +106,9 @@ fn execute(
     if code {
         let note = install_claude_code(&exe, stdout)?;
         say(stdout, &note)?;
+    }
+    if args.launch_agent {
+        install_launch_agent(home, &exe, load_launch_agent, stdout)?;
     }
     say(stdout, RESTART)?;
     Ok(())
@@ -216,18 +231,12 @@ fn follow_config_file(path: &Path) -> io::Result<PathBuf> {
 
 fn atomic_write(path: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
     let dest = follow_config_file(path)?;
-    let parent = dest.parent().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "desktop config has no directory",
-        )
-    })?;
-    let file_name = dest.file_name().ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "desktop config has no file name",
-        )
-    })?;
+    let parent = dest
+        .parent()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no directory"))?;
+    let file_name = dest
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"))?;
     let mut tmp_name = file_name.to_os_string();
     tmp_name.push(".tmp");
     let tmp = parent.join(tmp_name);
@@ -333,4 +342,99 @@ fn is_executable_file(path: &Path) -> bool {
         return false;
     };
     metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+}
+
+fn launch_agent_path(home: &Path) -> PathBuf {
+    home.join("Library")
+        .join("LaunchAgents")
+        .join("dev.wa-mcp.sync.plist")
+}
+
+fn install_launch_agent(
+    home: &Path,
+    exe: &str,
+    load: bool,
+    stdout: &mut impl Write,
+) -> anyhow::Result<()> {
+    let path = launch_agent_path(home);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mode = match fs::metadata(&path) {
+        Ok(metadata) => metadata.permissions().mode() & 0o777,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => NEW_PLIST_MODE,
+        Err(err) => return Err(err.into()),
+    };
+    atomic_write(&path, &launch_agent_bytes(exe)?, Some(mode))?;
+    say(stdout, &format!("Wrote launch agent {}", path.display()))?;
+    if load {
+        load_launch_agent(&path)?;
+        say(
+            stdout,
+            &format!(
+                "Loaded launch agent with launchctl bootstrap gui/{} {}",
+                current_uid(),
+                path.display()
+            ),
+        )?;
+    } else {
+        say(
+            stdout,
+            "Skipped launchctl (WA_MCP_TEST is set); the agent is not loaded.",
+        )?;
+    }
+    Ok(())
+}
+
+fn launch_agent_bytes(exe: &str) -> anyhow::Result<Vec<u8>> {
+    let mut root = plist::Dictionary::new();
+    root.insert(
+        "Label".to_string(),
+        plist::Value::String(LAUNCH_AGENT_LABEL.to_string()),
+    );
+    root.insert(
+        "ProgramArguments".to_string(),
+        plist::Value::Array(vec![
+            plist::Value::String(exe.to_string()),
+            plist::Value::String("sync".to_string()),
+        ]),
+    );
+    root.insert(
+        "StartInterval".to_string(),
+        plist::Value::Integer(LAUNCH_AGENT_INTERVAL.into()),
+    );
+    let mut bytes = Vec::new();
+    plist::Value::Dictionary(root)
+        .to_writer_xml(&mut bytes)
+        .map_err(|err| anyhow::anyhow!("could not encode the launch agent plist: {err}"))?;
+    Ok(bytes)
+}
+
+fn load_launch_agent(path: &Path) -> anyhow::Result<()> {
+    let uid = current_uid();
+    let _ = Command::new("launchctl")
+        .arg("bootout")
+        .arg(format!("gui/{uid}/{LAUNCH_AGENT_LABEL}"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    let status = Command::new("launchctl")
+        .arg("bootstrap")
+        .arg(format!("gui/{uid}"))
+        .arg(path)
+        .status()?;
+    if status.success() {
+        return Ok(());
+    }
+    match status.code() {
+        Some(code) => anyhow::bail!("launchctl bootstrap gui/{uid} failed with status {code}"),
+        None => anyhow::bail!("launchctl bootstrap gui/{uid} failed with {status}"),
+    }
+}
+
+fn current_uid() -> u32 {
+    unsafe extern "C" {
+        safe fn getuid() -> u32;
+    }
+    getuid()
 }
