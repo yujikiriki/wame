@@ -1,0 +1,82 @@
+use assert_cmd::Command;
+use tempfile::TempDir;
+
+const COMMANDS: [&str; 8] = [
+    "doctor", "sync", "serve", "install", "chats", "search", "config", "purge",
+];
+
+#[test]
+fn help_lists_eight_commands() {
+    let home = TempDir::new().expect("temp home");
+    let stdout = help_stdout(&home, &["--help"]);
+    let listed = commands_in_help(&stdout);
+    for name in COMMANDS {
+        assert!(
+            listed.iter().any(|got| got == name),
+            "wa-mcp --help Commands section missing {name}; listed {listed:?}\n{stdout}"
+        );
+    }
+}
+
+#[test]
+fn subcommand_help_lists_contract_flags() {
+    let home = TempDir::new().expect("temp home");
+    let cases: &[(&[&str], &[&str])] = &[
+        (&["sync", "--help"], &["--full", "--watch", "--every"]),
+        (
+            &["install", "--help"],
+            &[
+                "--claude-desktop",
+                "--claude-code",
+                "--launch-agent",
+                "--yes",
+            ],
+        ),
+        (&["chats", "--help"], &["--query", "--json"]),
+        (
+            &["search", "--help"],
+            &["QUERY", "--chat", "--after", "--before", "--json"],
+        ),
+        (&["config", "--help"], &["--path"]),
+        (&["purge", "--help"], &["--yes"]),
+    ];
+    for (args, needles) in cases {
+        let stdout = help_stdout(&home, args);
+        for needle in needles.iter().copied() {
+            assert!(
+                stdout.contains(needle),
+                "wa-mcp {} missing {needle}\n{stdout}",
+                args.join(" ")
+            );
+        }
+    }
+}
+
+fn help_stdout(home: &TempDir, args: &[&str]) -> String {
+    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    cmd.env("HOME", home.path());
+    cmd.args(args);
+    let assert = cmd.assert().success();
+    String::from_utf8(assert.get_output().stdout.clone()).expect("utf-8 help")
+}
+
+fn commands_in_help(help: &str) -> Vec<String> {
+    let mut listed = Vec::new();
+    let mut in_section = false;
+    for line in help.lines() {
+        if line.trim_start().starts_with("Commands:") {
+            in_section = true;
+            continue;
+        }
+        if !in_section {
+            continue;
+        }
+        if line.trim().is_empty() {
+            break;
+        }
+        if let Some(name) = line.split_whitespace().next() {
+            listed.push(name.to_string());
+        }
+    }
+    listed
+}
