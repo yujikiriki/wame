@@ -152,7 +152,7 @@ no trace of the excluded chat or the contact's direct chat; purge removes stored
 - [X] T040 [P] [US6] Implement `src/index/query/status.rs` (FR-022): last sync, newest/oldest message, counts, index age, stored warnings; tests in `tests/query_status.rs`
 - [ ] T041 [US6] Add `get_sync_status` to `src/mcp/server.rs` and the startup child sync to `src/mcp/mod.rs` (FR-029; research.md R16): stale and source readable → spawn `current_exe() sync` with stdin/stdout null, keep the `Child`, report a non-zero exit as a warning; tests in `tests/tools_status.rs` (stale index triggers a child; failing child reported; unreadable source → age warning, no child). Depends on T038, T040
 - [ ] T042 [US6] Implement `sync --watch [--every]` in `src/cli/sync.rs` (FR-028): foreground loop, continues after a failed run; tests in `tests/cli_sync_watch.rs` with a short interval and a bounded number of iterations (test-only env limit). Depends on T039
-- [ ] T043 [US6] Implement `install --launch-agent` in `src/cli/install.rs` (FR-030): plist with `ProgramArguments = [<abs path>, "sync"]`, `StartInterval = 900`, loaded with `launchctl bootstrap gui/<uid>` (skipped under a test env flag); tests in `tests/cli_install_agent.rs` parsing the written plist. Depends on T029
+- [X] T043 [US6] Implement `install --launch-agent` in `src/cli/install.rs` (FR-030): plist with `ProgramArguments = [<abs path>, "sync"]`, `StartInterval = 900`, loaded with `launchctl bootstrap gui/<uid>` (skipped under a test env flag); tests in `tests/cli_install_agent.rs` parsing the written plist. Depends on T029
 
 ---
 
