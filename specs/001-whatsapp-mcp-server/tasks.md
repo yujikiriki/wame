@@ -136,7 +136,7 @@ no trace of the excluded chat or the contact's direct chat; purge removes stored
 **Independent Test**: on a fixture chat with known timestamps, stats match hand-computed values
 
 - [X] T036 [P] [US5] Implement `src/index/query/contacts.rs` (FR-020): people with at least one indexed message or direct chat, their indexed chats, name filter, paging (data-model.md Validation "list_contacts population"); tests in `tests/query_contacts.rs` incl. an excluded contact listed with group chats only
-- [ ] T037 [P] [US5] Implement `src/index/query/stats.rs` (FR-021): counts, by_hour/by_weekday/by_month with `strftime(..., 'localtime')`, reply samples with `LAG` and the median in Rust, starters with the configured gap, `group_by` chat/contact top N with the contact attribution rule (contracts/mcp-tools.md `Stats`); tests in `tests/query_stats.rs` against a hand-built `SyncBatch` with known answers, run with `TZ` set to a fixed zone
+- [X] T037 [P] [US5] Implement `src/index/query/stats.rs` (FR-021): counts, by_hour/by_weekday/by_month with `strftime(..., 'localtime')`, reply samples with `LAG` and the median in Rust, starters with the configured gap, `group_by` chat/contact top N with the contact attribution rule (contracts/mcp-tools.md `Stats`); tests in `tests/query_stats.rs` against a hand-built `SyncBatch` with known answers, run with `TZ` set to a fixed zone
 - [ ] T038 [US5] Add `list_contacts` and `get_stats` to `src/mcp/server.rs`; tests in `tests/tools_stats.rs` (insta, bounding of grouped stats). Depends on T031, T036, T037
 
 ---
