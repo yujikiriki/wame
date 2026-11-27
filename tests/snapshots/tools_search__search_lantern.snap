@@ -1,0 +1,27 @@
+---
+source: tests/tools_search.rs
+expression: page
+---
+{
+  "items": [
+    {
+      "message": {
+        "chat_id": 1,
+        "chat_name": "Harbor",
+        "direction": "out",
+        "id": 2,
+        "kind": "image",
+        "media": {
+          "name": "hill.jpg",
+          "size": 12
+        },
+        "reply_to": 1,
+        "sender": "me",
+        "text": "lantern on the hill",
+        "ts": "TS"
+      },
+      "snippet": "[lantern] on the hill"
+    }
+  ],
+  "truncated": false
+}

@@ -78,6 +78,7 @@ pub struct Hit {
     pub reply_to: Option<i64>,
     pub deleted: bool,
     pub snippet: String,
+    pub score: f64,
 }
 
 /// Filters and page position for [`search`].
@@ -174,16 +175,11 @@ pub fn search(conn: &Connection, filter: &Filter) -> Result<Page, Error> {
     }
     let next = if found.len() > limit as usize {
         found.pop();
-        found
-            .last()
-            .map(|(hit, score)| key_from(filter.rank, hit, *score))
+        found.last().map(|hit| key_from(filter.rank, hit))
     } else {
         None
     };
-    Ok(Page {
-        hits: found.into_iter().map(|(hit, _)| hit).collect(),
-        next,
-    })
+    Ok(Page { hits: found, next })
 }
 
 fn empty_page() -> Page {
@@ -362,12 +358,11 @@ fn push_in(sql: &mut String, params: &mut Vec<Value>, values: &[Value]) {
     sql.push(')');
 }
 
-fn read_hit(row: &Row<'_>) -> rusqlite::Result<(Hit, f64)> {
+fn read_hit(row: &Row<'_>) -> rusqlite::Result<Hit> {
     let outgoing: i64 = row.get(6)?;
     let deleted: i64 = row.get(12)?;
     let snippet: Option<String> = row.get(13)?;
-    let score: f64 = row.get(14)?;
-    let hit = Hit {
+    Ok(Hit {
         id: row.get(0)?,
         chat_id: row.get(1)?,
         chat_name: row.get(2)?,
@@ -382,14 +377,14 @@ fn read_hit(row: &Row<'_>) -> rusqlite::Result<(Hit, f64)> {
         reply_to: row.get(11)?,
         deleted: deleted != 0,
         snippet: snippet.unwrap_or_default(),
-    };
-    Ok((hit, score))
+        score: row.get(14)?,
+    })
 }
 
-fn key_from(rank: Rank, hit: &Hit, score: f64) -> Key {
+fn key_from(rank: Rank, hit: &Hit) -> Key {
     match rank {
         Rank::Relevance => Key::Relevance {
-            rank: score,
+            rank: hit.score,
             id: hit.id,
         },
         Rank::Date => Key::Date {
