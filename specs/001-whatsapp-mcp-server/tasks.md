@@ -91,7 +91,7 @@ expected chats and hits, and the source files are byte-identical before and afte
 **Independent Test**: an automated stdio MCP client against a fixture index runs the handshake,
 `search_messages` and `get_message_context`; `install` merges Claude Desktop config with a backup
 
-- [ ] T023 [P] [US2] Implement `src/mcp/cursor.rs`: `v1.<order>.<key>.<id>` encode/parse with a typed error (research.md R12); `proptest` round-trip and rejection unit tests
+- [X] T023 [P] [US2] Implement `src/mcp/cursor.rs`: `v1.<order>.<key>.<id>` encode/parse with a typed error (research.md R12); `proptest` round-trip and rejection unit tests
 - [ ] T024 [P] [US2] Implement `src/mcp/page.rs`: the single `bound` function enforcing max items and max serialised characters, setting `truncated` and `next_cursor` (FR-038; research.md R13); unit tests at both limits and for an item larger than the char limit alone
 - [ ] T025 [P] [US2] Define all tool parameter and output types in `src/mcp/types.rs` exactly as contracts/mcp-tools.md (shared types, seven tools' inputs/outputs, defaults and maxima), deriving `serde` and `rmcp::schemars::JsonSchema`, with `text`/`snippet` as dedicated fields (FR-037); unit tests that defaults and maxima apply and that every schema generates
 - [ ] T026 [P] [US2] Implement `src/index/query/context.rs` (FR-019): N before/after the anchor in chronological order; tests in `tests/query_context.rs` incl. anchors at chat start/end and unknown id
