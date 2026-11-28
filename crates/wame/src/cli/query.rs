@@ -4,16 +4,15 @@
 //! is not paged by the caller, so every matching page is printed. `--json`
 //! writes one object per line in the tool shapes. Otherwise the rows are a table.
 
-use std::fs;
 use std::io::{self, Write};
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use comfy_table::Table;
 use rusqlite::Connection;
 use serde::Serialize;
 use serde::ser::{SerializeMap, Serializer};
 
-use super::paths;
+use super::index_file;
 use crate::index::query::{chats, search};
 use crate::index::{self, time};
 
@@ -102,20 +101,8 @@ fn search_messages(
 }
 
 fn open_index() -> Result<Connection> {
-    let path =
-        paths::index_path().map_err(|err| anyhow::anyhow!("{}", unreadable(&err.to_string())))?;
-    if index_missing(&path)? {
-        bail!("The index has not been built yet. Run: wame sync");
-    }
+    let path = index_file::built_index_path()?;
     index::open_read_only(&path).map_err(explain_open)
-}
-
-fn index_missing(path: &std::path::Path) -> Result<bool> {
-    match fs::metadata(path) {
-        Ok(meta) => Ok(!meta.is_file() || meta.len() == 0),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(true),
-        Err(err) => bail!("{}", unreadable(&err.to_string())),
-    }
 }
 
 fn explain_open(err: index::OpenError) -> anyhow::Error {
@@ -123,45 +110,31 @@ fn explain_open(err: index::OpenError) -> anyhow::Error {
         index::OpenError::SchemaVersion { .. } | index::OpenError::SchemaMissing => {
             anyhow::anyhow!("{err}")
         }
-        index::OpenError::Sqlite(err) => anyhow::anyhow!("{}", unreadable(&err.to_string())),
-        index::OpenError::Io(err) => anyhow::anyhow!("{}", unreadable(&err.to_string())),
+        index::OpenError::Sqlite(err) => {
+            anyhow::anyhow!("{}", index_file::unreadable(&err.to_string()))
+        }
+        index::OpenError::Io(err) => {
+            anyhow::anyhow!("{}", index_file::unreadable(&err.to_string()))
+        }
     }
 }
 
 fn explain_chats(err: chats::Error) -> anyhow::Error {
     match err {
-        chats::Error::Sqlite(err) => anyhow::anyhow!("{}", unreadable(&err.to_string())),
+        chats::Error::Sqlite(err) => {
+            anyhow::anyhow!("{}", index_file::unreadable(&err.to_string()))
+        }
         other => anyhow::anyhow!("{other}"),
     }
 }
 
 fn explain_search(err: search::Error) -> anyhow::Error {
     match err {
-        search::Error::Sqlite(err) => anyhow::anyhow!("{}", unreadable(&err.to_string())),
+        search::Error::Sqlite(err) => {
+            anyhow::anyhow!("{}", index_file::unreadable(&err.to_string()))
+        }
         other => anyhow::anyhow!("{other}"),
     }
-}
-
-fn unreadable(detail: &str) -> String {
-    format!(
-        "The index is unreadable ({}). Run: wame sync --full",
-        strip_paths(detail)
-    )
-}
-
-fn strip_paths(detail: &str) -> String {
-    let mut kept = Vec::new();
-    for word in detail.split_whitespace() {
-        let bare = word
-            .trim_matches(|ch: char| matches!(ch, ':' | ',' | ';' | '(' | ')' | '"' | '\'' | '.'));
-        if bare.contains('/') || bare.contains('\\') {
-            continue;
-        }
-        if !word.is_empty() {
-            kept.push(word);
-        }
-    }
-    kept.join(" ")
 }
 
 fn bound(flag: &str, value: Option<String>) -> Result<Option<i64>> {

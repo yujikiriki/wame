@@ -3,13 +3,11 @@
 //! Reads the index and prints it. A missing or zero-length `index.db` has not
 //! been built. `--json` is one `SyncStatus` object, without server runtime warnings.
 
-use std::fs;
 use std::io::{self, Write};
-use std::path::Path;
 
 use anyhow::{Result, bail};
 
-use super::paths;
+use super::index_file;
 use crate::mcp::server::sync_status;
 use crate::mcp::types::{SyncStatus, Timestamp};
 
@@ -18,11 +16,7 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> Result<()> {
-    let path =
-        paths::index_path().map_err(|err| anyhow::anyhow!("{}", unreadable(&err.to_string())))?;
-    if index_missing(&path)? {
-        bail!("The index has not been built yet. Run: wame sync");
-    }
+    let path = index_file::built_index_path()?;
     let status = match sync_status(&path) {
         Ok(status) => status,
         Err(msg) => bail!("{msg}"),
@@ -77,36 +71,6 @@ fn format_age(secs: i64) -> String {
     } else {
         format!("{} d ago", secs / 86_400)
     }
-}
-
-fn index_missing(path: &Path) -> Result<bool> {
-    match fs::metadata(path) {
-        Ok(meta) => Ok(!meta.is_file() || meta.len() == 0),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(true),
-        Err(err) => bail!("{}", unreadable(&err.to_string())),
-    }
-}
-
-fn unreadable(detail: &str) -> String {
-    format!(
-        "The index is unreadable ({}). Run: wame sync --full",
-        strip_paths(detail)
-    )
-}
-
-fn strip_paths(detail: &str) -> String {
-    let mut kept = Vec::new();
-    for word in detail.split_whitespace() {
-        let bare = word
-            .trim_matches(|ch: char| matches!(ch, ':' | ',' | ';' | '(' | ')' | '"' | '\'' | '.'));
-        if bare.contains('/') || bare.contains('\\') {
-            continue;
-        }
-        if !word.is_empty() {
-            kept.push(word);
-        }
-    }
-    kept.join(" ")
 }
 
 #[cfg(test)]
