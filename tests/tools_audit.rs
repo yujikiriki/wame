@@ -18,9 +18,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
-use wa_mcp::mcp::page::Limits;
-use wa_mcp::mcp::server::Server;
-use wa_mcp::mcp::types::{
+use wame::mcp::page::Limits;
+use wame::mcp::server::Server;
+use wame::mcp::types::{
     GetChatMessagesParams, GetMessageContextParams, GetStatsParams, GetSyncStatusParams,
     ListChatsParams, ListContactsParams, SearchMessagesParams,
 };
@@ -562,7 +562,7 @@ proptest! {
 #[test]
 fn stdio_malformed_call_audits_under_a_temp_home() {
     let home = TempDir::new().expect("home");
-    let app = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let app = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
     let missing = home.path().join("missing.sqlite");
     let source = toml_basic_string(&missing.display().to_string());
     fs::write(
@@ -572,7 +572,7 @@ fn stdio_malformed_call_audits_under_a_temp_home() {
     .expect("config");
 
     let mut child = KillOnDrop(
-        Command::new(cargo_bin("wa-mcp"))
+        Command::new(cargo_bin("wame"))
             .arg("serve")
             .env("HOME", home.path())
             .current_dir(home.path())

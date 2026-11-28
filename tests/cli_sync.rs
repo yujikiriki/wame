@@ -19,10 +19,9 @@ use tempfile::TempDir;
 
 const KNOWN_MESSAGE_TYPES: [i64; 11] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 14, 15];
 
-const FULL_DISK_ACCESS: &str =
-    "Grant Full Disk Access to your terminal app, then run wa-mcp doctor.";
+const FULL_DISK_ACCESS: &str = "Grant Full Disk Access to your terminal app, then run wame doctor.";
 const SCHEMA_MISMATCH_FIX: &str =
-    "Run wa-mcp doctor for details; WhatsApp's database layout is not a known version.";
+    "Run wame doctor for details; WhatsApp's database layout is not a known version.";
 const INCONSISTENT_COPY: &str =
     "the WhatsApp database copy is inconsistent (it was being written); try again in a minute";
 
@@ -443,7 +442,7 @@ fn missing_database_exits_1() {
 #[test]
 fn invalid_config_exits_1() {
     let home = TempDir::new().expect("home");
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
     fs::write(dir.join("config.toml"), "not_a_key = true\n").expect("config");
 
     let ran = run_sync(home.path(), &["sync"]);
@@ -465,7 +464,7 @@ fn another_sync_exits_1() {
         drop_required: None,
     });
     point_source_at(home.path(), &source.database, None);
-    let lock_path = wa_mcp::cli::paths::app_dir_in(home.path()).join("index.lock");
+    let lock_path = wame::cli::paths::app_dir_in(home.path()).join("index.lock");
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
@@ -598,7 +597,7 @@ fn missing_required_column_exits_3_and_keeps_the_old_index() {
     point_source_at(home.path(), &source.database, None);
     let index = index_db(home.path());
     {
-        let conn = wa_mcp::index::open_writer(&index).expect("index");
+        let conn = wame::index::open_writer(&index).expect("index");
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('probe', 'intact')",
             [],
@@ -644,7 +643,7 @@ fn inconsistent_snapshot_exits_4_and_keeps_the_old_index() {
     point_source_at(home.path(), &database, None);
     let index = index_db(home.path());
     {
-        let conn = wa_mcp::index::open_writer(&index).expect("index");
+        let conn = wame::index::open_writer(&index).expect("index");
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('probe', 'intact')",
             [],
@@ -675,7 +674,7 @@ fn inconsistent_snapshot_exits_4_and_keeps_the_old_index() {
 }
 
 fn run_sync(home: &Path, args: &[&str]) -> Ran {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.args(args);
     cmd.env("HOME", home);
     let asserted = cmd.assert();
@@ -781,7 +780,7 @@ fn held_source(options: &Options) -> HeldSource {
 }
 
 fn point_source_at(home: &Path, database: &Path, exclude_chats: Option<&[&str]>) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = toml_basic_string(&database.display().to_string());
     let mut text = format!("[source]\npath = {path}\n");
     if let Some(chats) = exclude_chats {
@@ -826,7 +825,7 @@ fn own_jid_from_plist(path: &Path) -> String {
 }
 
 fn index_db(home: &Path) -> PathBuf {
-    wa_mcp::cli::paths::app_dir_in(home).join("index.db")
+    wame::cli::paths::app_dir_in(home).join("index.db")
 }
 
 fn open_read(path: &Path) -> Connection {
@@ -1030,7 +1029,7 @@ fn sidecar(database: &Path, suffix: &str) -> PathBuf {
 }
 
 fn snapshot_names(home: &Path) -> Vec<String> {
-    let app = wa_mcp::cli::paths::app_dir_in(home);
+    let app = wame::cli::paths::app_dir_in(home);
     let mut names = Vec::new();
     let entries = match fs::read_dir(&app) {
         Ok(entries) => entries,

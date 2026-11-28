@@ -97,7 +97,7 @@ struct Finished {
 fn sync_and_serve_under_denied_network_stay_read_only() {
     let prepared = prepare();
     let home = prepared.home.path();
-    let app = wa_mcp::cli::paths::app_dir_in(home);
+    let app = wame::cli::paths::app_dir_in(home);
     let profile = write_profile(home);
     loosen_dir(&app);
 
@@ -176,7 +176,7 @@ fn write_profile(home: &Path) -> PathBuf {
 }
 
 fn write_config(home: &Path, database: &Path) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = toml_basic_string(&database.display().to_string());
     let text =
         format!("[source]\npath = {path}\n\n[audit]\nenabled = true\nhash_queries = false\n");
@@ -226,7 +226,7 @@ fn sandboxed(home: &Path, profile: &Path) -> Command {
     let mut cmd = Command::new("sandbox-exec");
     cmd.arg("-f")
         .arg(profile)
-        .arg(cargo_bin("wa-mcp"))
+        .arg(cargo_bin("wame"))
         .env("HOME", home)
         .current_dir(home);
     cmd
@@ -271,7 +271,7 @@ fn exercise_serve(home: &Path, profile: &Path) -> ServeRun {
     assert_eq!(initialized["id"], id, "{initialized}");
     assert!(initialized.get("error").is_none(), "{initialized}");
     assert_eq!(
-        initialized["result"]["serverInfo"]["name"], "wa-mcp",
+        initialized["result"]["serverInfo"]["name"], "wame",
         "{initialized}"
     );
 
@@ -840,7 +840,7 @@ impl Session {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn sandboxed wa-mcp serve");
+            .expect("spawn sandboxed wame serve");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let stderr = child.stderr.take().expect("stderr");

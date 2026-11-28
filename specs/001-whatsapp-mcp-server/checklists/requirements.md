@@ -1,4 +1,4 @@
-# Specification Quality Checklist: wa-mcp — WhatsApp history for Claude over MCP
+# Specification Quality Checklist: wame — WhatsApp history for Claude over MCP
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-11-27

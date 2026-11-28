@@ -1,4 +1,4 @@
-//! `wa-mcp config`: effective configuration and the paths it uses.
+//! `wame config`: effective configuration and the paths it uses.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};

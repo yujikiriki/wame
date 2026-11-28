@@ -1,4 +1,4 @@
-# Implementation Plan: wa-mcp — WhatsApp history for Claude over MCP
+# Implementation Plan: wame — WhatsApp history for Claude over MCP
 
 **Branch**: `spec/wa-mcp-whatsapp-server` | **Date**: 2026-11-27 | **Spec**: [spec.md](spec.md)
 
@@ -6,9 +6,9 @@
 
 ## Summary
 
-A single Rust binary, `wa-mcp`, for macOS. `sync` snapshots WhatsApp Desktop's SQLite database
+A single Rust binary, `wame`, for macOS. `sync` snapshots WhatsApp Desktop's SQLite database
 (never opening the original with SQLite), checks its layout, and writes a derived SQLite + FTS5
-index under `~/Library/Application Support/wa-mcp/`. `serve` exposes that index read-only to Claude
+index under `~/Library/Application Support/wame/`. `serve` exposes that index read-only to Claude
 as seven MCP tools over stdio, with every result bounded, message text marked untrusted, and each
 call audited without message text. CLI commands cover health checks, terminal queries, install into
 Claude Desktop / Claude Code, configuration and purge. Design follows input Part 2 except where the
@@ -83,7 +83,7 @@ specs/001-whatsapp-mcp-server/
 ### Source Code (repository root)
 
 ```text
-Cargo.toml                # single package, bin "wa-mcp"
+Cargo.toml                # single package, bin "wame"
 Cargo.lock
 deny.toml
 README.md

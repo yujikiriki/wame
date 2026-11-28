@@ -48,7 +48,7 @@
       "why": "The input says serve reads only the index (opened read-only) yet also syncs at startup; the choice changes visible behaviour and the process model.",
       "kind": "choice",
       "options": [
-        {"key": "A", "text": "serve launches `wa-mcp sync` as a separate child process; serve's own connections stay read-only"},
+        {"key": "A", "text": "serve launches `wame sync` as a separate child process; serve's own connections stay read-only"},
         {"key": "B", "text": "Drop startup sync from v1; rely on manual sync and the background job"},
         {"key": "C", "text": "serve runs the sync in-process with its own writer connection"}
       ],

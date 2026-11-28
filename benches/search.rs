@@ -16,12 +16,12 @@ use std::time::{Duration, Instant};
 
 use criterion::{BenchmarkId, Criterion, SamplingMode, criterion_group, criterion_main};
 use support::fixture::{self, Options};
-use wa_mcp::index::open_read_only;
-use wa_mcp::index::query::search::{self, ChatFilter, Direction, Filter, Rank, Sender};
-use wa_mcp::index::rows::{Scope, ScopeMode, SyncBatch};
-use wa_mcp::index::sync::{self, Full};
-use wa_mcp::source::mapping::KIND_TEXT;
-use wa_mcp::source::{decode, schema};
+use wame::index::open_read_only;
+use wame::index::query::search::{self, ChatFilter, Direction, Filter, Rank, Sender};
+use wame::index::rows::{Scope, ScopeMode, SyncBatch};
+use wame::index::sync::{self, Full};
+use wame::source::mapping::KIND_TEXT;
+use wame::source::{decode, schema};
 
 /// Tasks.md T045 and quickstart.md §6 require one million messages.
 const MESSAGE_COUNT: u64 = 1_000_000;
@@ -375,10 +375,10 @@ fn own_jid(path: &std::path::Path) -> Option<String> {
 }
 
 fn default_scope() -> Scope {
-    let config = wa_mcp::cli::config::Scope::default();
+    let config = wame::cli::config::Scope::default();
     let mode = match config.mode {
-        wa_mcp::cli::config::ScopeMode::All => ScopeMode::All,
-        wa_mcp::cli::config::ScopeMode::Allowlist => ScopeMode::Allowlist,
+        wame::cli::config::ScopeMode::All => ScopeMode::All,
+        wame::cli::config::ScopeMode::Allowlist => ScopeMode::Allowlist,
     };
     Scope {
         mode,

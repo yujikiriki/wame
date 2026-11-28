@@ -8,10 +8,10 @@ use std::cmp::Ordering;
 use proptest::prelude::*;
 use rusqlite::Connection;
 use tempfile::TempDir;
-use wa_mcp::index::open_writer;
-use wa_mcp::index::query::context::{Error, Query, get};
-use wa_mcp::index::query::messages::{Direction, Media, Message, Sender};
-use wa_mcp::index::time::{parse, to_iso};
+use wame::index::open_writer;
+use wame::index::query::context::{Error, Query, get};
+use wame::index::query::messages::{Direction, Media, Message, Sender};
+use wame::index::time::{parse, to_iso};
 
 fn open_index() -> (TempDir, Connection) {
     let dir = tempfile::tempdir().expect("temp dir");

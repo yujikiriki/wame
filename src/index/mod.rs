@@ -30,10 +30,10 @@ impl fmt::Display for OpenError {
         match self {
             Self::SchemaVersion { found, expected } => write!(
                 f,
-                "index schema version {found} does not match {expected}; run `wa-mcp sync --full`"
+                "index schema version {found} does not match {expected}; run `wame sync --full`"
             ),
             Self::SchemaMissing => {
-                write!(f, "index has no schema_version; run `wa-mcp sync --full`")
+                write!(f, "index has no schema_version; run `wame sync --full`")
             }
             Self::Sqlite(err) => write!(f, "{err}"),
             Self::Io(err) => write!(f, "{err}"),
@@ -499,17 +499,11 @@ mod tests {
             }
             other => panic!("expected schema version mismatch, got {other:?}"),
         }
-        assert!(
-            err.to_string().contains("run `wa-mcp sync --full`"),
-            "{err}"
-        );
+        assert!(err.to_string().contains("run `wame sync --full`"), "{err}");
 
         let err = open_writer(&path).unwrap_err();
         assert!(matches!(err, OpenError::SchemaVersion { .. }), "{err:?}");
-        assert!(
-            err.to_string().contains("run `wa-mcp sync --full`"),
-            "{err}"
-        );
+        assert!(err.to_string().contains("run `wame sync --full`"), "{err}");
 
         let raw = Connection::open(&path).unwrap();
         let value: String = raw

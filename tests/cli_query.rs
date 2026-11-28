@@ -13,7 +13,7 @@ use tempfile::TempDir;
 use time::{Date, OffsetDateTime, UtcOffset};
 
 const COCOA_UNIX_OFFSET: f64 = 978_307_200.0;
-const MISSING_INDEX: &str = "The index has not been built yet. Run: wa-mcp sync";
+const MISSING_INDEX: &str = "The index has not been built yet. Run: wame sync";
 
 struct Ran {
     code: i32,
@@ -70,7 +70,7 @@ fn missing_index_names_sync() {
 #[test]
 fn garbage_index_names_a_full_sync() {
     let home = TempDir::new().expect("home");
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
     fs::write(dir.join("index.db"), b"not a sqlite database").expect("garbage");
 
     let ran = run(home.path(), &["chats"]);
@@ -82,7 +82,7 @@ fn garbage_index_names_a_full_sync() {
         ran.stderr
     );
     assert!(
-        ran.stderr.contains("Run: wa-mcp sync --full"),
+        ran.stderr.contains("Run: wame sync --full"),
         "stderr:\n{}",
         ran.stderr
     );
@@ -98,7 +98,7 @@ fn garbage_index_names_a_full_sync() {
 #[test]
 fn empty_index_names_sync() {
     let home = TempDir::new().expect("home");
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
     fs::write(dir.join("index.db"), b"").expect("empty index");
 
     let ran = run(home.path(), &["search", "hola"]);
@@ -111,14 +111,14 @@ fn empty_index_names_sync() {
 #[test]
 fn query_failure_names_a_full_sync() {
     let home = TempDir::new().expect("home");
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
     let conn = Connection::open(dir.join("index.db")).expect("index");
     conn.pragma_update(None, "journal_mode", "WAL")
         .expect("wal");
     conn.execute_batch(&format!(
         "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
          INSERT INTO meta (key, value) VALUES ('schema_version', '{}');",
-        wa_mcp::index::schema::SCHEMA_VERSION
+        wame::index::schema::SCHEMA_VERSION
     ))
     .expect("schema version only");
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -134,7 +134,7 @@ fn query_failure_names_a_full_sync() {
         ran.stderr
     );
     assert!(
-        ran.stderr.contains("Run: wa-mcp sync --full"),
+        ran.stderr.contains("Run: wame sync --full"),
         "stderr:\n{}",
         ran.stderr
     );
@@ -166,7 +166,7 @@ fn bad_search_bound_names_the_accepted_format() {
 #[test]
 fn older_index_names_a_full_sync() {
     let indexed = synced(1);
-    let index = wa_mcp::cli::paths::app_dir_in(indexed.home()).join("index.db");
+    let index = wame::cli::paths::app_dir_in(indexed.home()).join("index.db");
     {
         let conn = Connection::open(&index).expect("index");
         let changed = conn
@@ -182,7 +182,7 @@ fn older_index_names_a_full_sync() {
 
     assert_eq!(ran.code, 1, "stdout:\n{}", ran.stdout);
     assert!(
-        ran.stderr.contains('9') && ran.stderr.contains("wa-mcp sync --full"),
+        ran.stderr.contains('9') && ran.stderr.contains("wame sync --full"),
         "stderr:\n{}",
         ran.stderr
     );
@@ -327,9 +327,9 @@ fn search_table_shows_iso_time_chat_and_text() {
 fn table_cells_replace_control_characters() {
     let indexed = synced(4);
     let payload = "\u{1b}[31m\u{1b}]0;x\u{7}\r\t\u{9b}";
-    let index = wa_mcp::cli::paths::app_dir_in(indexed.home()).join("index.db");
+    let index = wame::cli::paths::app_dir_in(indexed.home()).join("index.db");
     {
-        let conn = wa_mcp::index::open_writer(&index).expect("writer");
+        let conn = wame::index::open_writer(&index).expect("writer");
         let jid: String = conn
             .query_row(
                 "SELECT jid FROM person WHERE name = 'Ana Pérez'",
@@ -548,7 +548,7 @@ fn search_json_renders_media_reply_and_me() {
 
     let deleted_text = "borrado-marca";
     insert_deleted_hit(
-        &wa_mcp::cli::paths::app_dir_in(indexed.home()).join("index.db"),
+        &wame::cli::paths::app_dir_in(indexed.home()).join("index.db"),
         deleted_text,
     );
     let deleted_ran = run(indexed.home(), &["search", deleted_text, "--json"]);
@@ -574,7 +574,7 @@ fn stray_punctuation_is_not_a_syntax_error() {
 #[test]
 fn results_continue_past_a_single_page() {
     let indexed = synced(4);
-    let index = wa_mcp::cli::paths::app_dir_in(indexed.home()).join("index.db");
+    let index = wame::cli::paths::app_dir_in(indexed.home()).join("index.db");
     let chat_names = insert_page_chats(&index);
     let phrase_hits = insert_page_hits(&index);
 
@@ -635,9 +635,9 @@ fn table_rows(stdout: &str) -> Vec<Vec<String>> {
 }
 
 fn index_snippet(home: &Path, message_id: i64, query: &str) -> String {
-    let path = wa_mcp::cli::paths::app_dir_in(home).join("index.db");
+    let path = wame::cli::paths::app_dir_in(home).join("index.db");
     let conn = open_read(&path);
-    let match_expr = wa_mcp::index::fts_query::expression(query);
+    let match_expr = wame::index::fts_query::expression(query);
     conn.query_row(
         "SELECT snippet(message_fts, 0, '[', ']', '…', 12) \
          FROM message_fts WHERE message_fts MATCH ?1 AND rowid = ?2",
@@ -762,7 +762,7 @@ fn source_chats(indexed: &Indexed) -> Vec<SourceChat> {
             Ok(SourceChat {
                 pk,
                 name: row.get(1)?,
-                kind: wa_mcp::source::mapping::session_kind(session)
+                kind: wame::source::mapping::session_kind(session)
                     .unwrap_or("other")
                     .to_string(),
                 archived: archived.unwrap_or(0) != 0,
@@ -857,17 +857,17 @@ fn chat_name(indexed: &Indexed, pk: i64) -> String {
 
 fn kind_for(code: Option<i64>) -> &'static str {
     let Some(code) = code else {
-        return wa_mcp::source::mapping::KIND_OTHER;
+        return wame::source::mapping::KIND_OTHER;
     };
-    wa_mcp::source::mapping::MESSAGE_TYPE_CODES
+    wame::source::mapping::MESSAGE_TYPE_CODES
         .iter()
         .find(|(value, _)| *value == code)
         .map(|(_, kind)| *kind)
-        .unwrap_or(wa_mcp::source::mapping::KIND_OTHER)
+        .unwrap_or(wame::source::mapping::KIND_OTHER)
 }
 
 fn insert_page_chats(index: &Path) -> BTreeSet<String> {
-    let conn = wa_mcp::index::open_writer(index).expect("writer");
+    let conn = wame::index::open_writer(index).expect("writer");
     let mut names = BTreeSet::new();
     for n in 0..201 {
         let name = format!("Zedpage {n:04}");
@@ -896,7 +896,7 @@ fn insert_page_chats(index: &Path) -> BTreeSet<String> {
 }
 
 fn insert_deleted_hit(index: &Path, text: &str) {
-    let conn = wa_mcp::index::open_writer(index).expect("writer");
+    let conn = wame::index::open_writer(index).expect("writer");
     conn.execute(
         "INSERT INTO message ( \
             id, chat_id, ts, sender_jid, outgoing, kind, text, deleted \
@@ -909,7 +909,7 @@ fn insert_deleted_hit(index: &Path, text: &str) {
 }
 
 fn insert_page_hits(index: &Path) -> BTreeSet<String> {
-    let conn = wa_mcp::index::open_writer(index).expect("writer");
+    let conn = wame::index::open_writer(index).expect("writer");
     let mut texts = BTreeSet::new();
     for n in 0..101 {
         let text = format!("uniquephrase {n:04}");
@@ -963,7 +963,7 @@ impl Indexed {
 }
 
 fn point_source(home: &Path, database: &Path) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = toml_basic_string(&database.display().to_string());
     fs::write(
         dir.join("config.toml"),
@@ -985,10 +985,10 @@ fn install_preferences(home: &Path, plist: &Path) {
 }
 
 fn run(home: &Path, args: &[&str]) -> Ran {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.args(args);
     cmd.env("HOME", home);
-    let output = cmd.output().expect("run wa-mcp");
+    let output = cmd.output().expect("run wame");
     Ran {
         code: output.status.code().expect("exit status"),
         stdout: String::from_utf8(output.stdout).expect("utf-8 stdout"),

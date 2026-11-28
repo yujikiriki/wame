@@ -21,7 +21,7 @@ pub struct Startup {
 ///
 /// Uses a current-thread runtime. Tracing goes to stderr. Stdout stays free for
 /// protocol frames. When the index is older than `startup.stale_after_minutes`
-/// and `startup.source_readable` is set, a child `wa-mcp sync` is started and
+/// and `startup.source_readable` is set, a child `wame sync` is started and
 /// left running. Its stdout is discarded so it cannot mix with protocol frames.
 pub fn serve(server: server::Server, startup: Startup) -> anyhow::Result<()> {
     let _ = tracing_subscriber::fmt()

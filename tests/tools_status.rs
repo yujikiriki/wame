@@ -1,7 +1,7 @@
 //! `get_sync_status` and serve's startup child sync (FR-022, FR-026, FR-029, FR-039).
 //!
-//! Child-sync cases run `wa-mcp serve` with `HOME` pointed at a temp directory.
-//! They never touch this machine's real WhatsApp, Claude, or wa-mcp paths.
+//! Child-sync cases run `wame serve` with `HOME` pointed at a temp directory.
+//! They never touch this machine's real WhatsApp, Claude, or wame paths.
 
 #[allow(dead_code)]
 mod support;
@@ -24,19 +24,19 @@ use support::fixture::{Options, build};
 use tempfile::TempDir;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
-use wa_mcp::index::open_writer;
-use wa_mcp::mcp::page::Limits;
-use wa_mcp::mcp::server::Server;
-use wa_mcp::mcp::types::GetSyncStatusParams;
+use wame::index::open_writer;
+use wame::mcp::page::Limits;
+use wame::mcp::server::Server;
+use wame::mcp::types::GetSyncStatusParams;
 
 const SECRET: &str = "ZWAMESSAGE-SECRET-9f3c";
 const MARKER: &str = "PRE-SYNC-MARKER";
 const EXCLUDED_CHAT: &str = "EXCLUDED-CHAT-scope-9f3c";
-const NOT_BUILT: &str = "The index has not been built yet. Run: wa-mcp sync";
-const OLD_INDEX: &str = "The index format is older than this version. Run: wa-mcp sync --full";
-const BAD_TIME: &str = "A stored message time could not be formatted. Run: wa-mcp sync --full";
-const BAD_SYNC_TIME: &str = "The stored sync time is not usable. Run: wa-mcp sync --full";
-const BAD_WARNINGS: &str = "The stored warnings are not usable. Run: wa-mcp sync --full";
+const NOT_BUILT: &str = "The index has not been built yet. Run: wame sync";
+const OLD_INDEX: &str = "The index format is older than this version. Run: wame sync --full";
+const BAD_TIME: &str = "A stored message time could not be formatted. Run: wame sync --full";
+const BAD_SYNC_TIME: &str = "The stored sync time is not usable. Run: wame sync --full";
+const BAD_WARNINGS: &str = "The stored warnings are not usable. Run: wame sync --full";
 const STALE_UNREADABLE: &str = "The index is stale without access to WhatsApp's files.";
 const EXIT_PREFIX: &str = "sync exited with status ";
 const FRAME_WAIT: Duration = Duration::from_secs(15);
@@ -161,7 +161,7 @@ fn insert_meta(conn: &Connection, key: &str, value: &str) {
 }
 
 fn seed_index(home: &Path, seed: &Seed, warnings: &[&str]) -> PathBuf {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let index = dir.join("index.db");
     let conn = open_writer(&index).expect("index");
     insert_chat(&conn);
@@ -177,7 +177,7 @@ fn seed_index(home: &Path, seed: &Seed, warnings: &[&str]) -> PathBuf {
 }
 
 fn write_config(home: &Path, source: Option<&Path>, stale_after_minutes: u32) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let mut text = format!("[index]\nstale_after_minutes = {stale_after_minutes}\n");
     if let Some(source) = source {
         text.push_str("\n[source]\npath = ");
@@ -252,7 +252,7 @@ fn assert_no_home_path(text: &str, home: &Path) {
 
 impl Session {
     fn spawn(home: &Path) -> Self {
-        let mut child = Command::new(cargo_bin("wa-mcp"))
+        let mut child = Command::new(cargo_bin("wame"))
             .arg("serve")
             .env("HOME", home)
             .current_dir(home)
@@ -260,7 +260,7 @@ impl Session {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn wa-mcp serve");
+            .expect("spawn wame serve");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let stderr = child.stderr.take().expect("stderr");

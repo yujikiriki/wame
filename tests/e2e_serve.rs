@@ -1,4 +1,4 @@
-//! `wa-mcp serve` on a fixture index, speaking raw JSON-RPC on stdio.
+//! `wame serve` on a fixture index, speaking raw JSON-RPC on stdio.
 //!
 //! Stdout must be protocol frames only. `tools/list` returns exactly the seven
 //! tools, and each tools/call appends one audit line. Closing stdin must exit 0.
@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use sha2::Digest;
 use support::fixture::{Options, build};
 use tempfile::TempDir;
-use wa_mcp::index::open_writer;
+use wame::index::open_writer;
 
 const QUERY: &str = "mensaje";
 const FRAME_WAIT: Duration = Duration::from_secs(10);
@@ -81,7 +81,7 @@ fn serve_speaks_jsonrpc_for_both_tools_and_audits_from_config() {
         init_result["protocolVersion"], "2025-11-25",
         "{init_result}"
     );
-    assert_eq!(init_result["serverInfo"]["name"], "wa-mcp", "{init_result}");
+    assert_eq!(init_result["serverInfo"]["name"], "wame", "{init_result}");
     assert!(
         init_result["capabilities"].get("tools").is_some(),
         "{init_result}"
@@ -384,7 +384,7 @@ fn each_listed_tool_appends_one_audit_line() {
 #[test]
 fn configured_starter_gap_reaches_get_stats() {
     let home = TempDir::new().expect("home");
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
     let index = dir.join("index.db");
     let conn = open_writer(&index).expect("index");
     conn.execute(
@@ -553,7 +553,7 @@ fn audit_keeps_a_line_appended_while_serve_is_open() {
 #[test]
 fn invalid_config_writes_nothing_and_names_the_key() {
     let home = TempDir::new().expect("home");
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
     fs::write(dir.join("config.toml"), "not_a_key = true\n").expect("config");
     let audit = seed_audit(home.path());
 
@@ -613,7 +613,7 @@ enum Home {
 
 impl Session {
     fn spawn(home: Home) -> Self {
-        let mut cmd = Command::new(cargo_bin("wa-mcp"));
+        let mut cmd = Command::new(cargo_bin("wame"));
         cmd.arg("serve")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -629,7 +629,7 @@ impl Session {
                 cmd.env_remove("HOME").current_dir(env::temp_dir());
             }
         }
-        let mut child = cmd.spawn().expect("spawn wa-mcp serve");
+        let mut child = cmd.spawn().expect("spawn wame serve");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let stderr = child.stderr.take().expect("stderr");
@@ -802,7 +802,7 @@ fn prepare(audit_enabled: bool, hash_queries: bool) -> Prepared {
 }
 
 fn write_config(home: &Path, database: &Path, audit_enabled: bool, hash_queries: bool) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = toml_basic_string(&database.display().to_string());
     let enabled = if audit_enabled { "true" } else { "false" };
     let hashed = if hash_queries { "true" } else { "false" };
@@ -825,7 +825,7 @@ fn install_preferences(home: &Path, plist: &Path) {
 }
 
 fn run_sync(home: &Path) -> Ran {
-    let output = Command::new(cargo_bin("wa-mcp"))
+    let output = Command::new(cargo_bin("wame"))
         .arg("sync")
         .env("HOME", home)
         .current_dir(home)
@@ -839,7 +839,7 @@ fn run_sync(home: &Path) -> Ran {
 }
 
 fn seed_audit(home: &Path) -> PathBuf {
-    let path = wa_mcp::cli::paths::app_dir_in(home).join("audit.jsonl");
+    let path = wame::cli::paths::app_dir_in(home).join("audit.jsonl");
     fs::write(&path, b"kept\n").expect("seed audit");
     let mut permissions = fs::metadata(&path).expect("audit metadata").permissions();
     permissions.set_mode(0o644);
@@ -848,7 +848,7 @@ fn seed_audit(home: &Path) -> PathBuf {
 }
 
 fn index_bytes(home: &Path) -> BTreeMap<String, Vec<u8>> {
-    let dir = wa_mcp::cli::paths::app_dir_in(home);
+    let dir = wame::cli::paths::app_dir_in(home);
     let mut files = BTreeMap::new();
     for name in ["index.db", "index.db-wal", "index.db-shm"] {
         let path = dir.join(name);

@@ -1,17 +1,17 @@
-# Contract: command line (`wa-mcp`)
+# Contract: command line (`wame`)
 
 All human output goes to stdout except in `serve`, where stdout carries MCP frames only and logs go
 to stderr. `--json` output uses the same shapes as [mcp-tools.md](mcp-tools.md).
 
 ```
-wa-mcp doctor
-wa-mcp sync [--full] [--watch [--every <dur>]]      # dur: e.g. 15m (default), 1h
-wa-mcp serve
-wa-mcp install [--claude-desktop] [--claude-code] [--launch-agent] [--yes]
-wa-mcp chats [--query Q] [--json]
-wa-mcp search QUERY [--chat C] [--after D] [--before D] [--json]
-wa-mcp config [--path]
-wa-mcp purge [--yes]
+wame doctor
+wame sync [--full] [--watch [--every <dur>]]      # dur: e.g. 15m (default), 1h
+wame serve
+wame install [--claude-desktop] [--claude-code] [--launch-agent] [--yes]
+wame chats [--query Q] [--json]
+wame search QUERY [--chat C] [--after D] [--before D] [--json]
+wame config [--path]
+wame purge [--yes]
 ```
 
 ## `doctor`
@@ -52,7 +52,7 @@ With neither `--claude-desktop` nor `--claude-code`, both are selected.
    keeping every other key. Missing file → created. Malformed JSON → exit 1, file untouched.
 4. Claude Code: run `claude mcp add whatsapp -- <abs path> serve` if `claude` is on PATH, else print
    it.
-5. `--launch-agent`: write `~/Library/LaunchAgents/dev.wa-mcp.sync.plist`
+5. `--launch-agent`: write `~/Library/LaunchAgents/dev.wame.sync.plist`
    (`ProgramArguments = [<abs path>, "sync"]`, `StartInterval = 900`) and load it with `launchctl`.
 6. Print what was done and that Claude must be restarted.
 

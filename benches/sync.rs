@@ -5,7 +5,7 @@
 //! over [`HISTORY_DAYS`] days. SC-003 appends [`NEW_MESSAGES`] rows after that
 //! end with [`fixture::insert_message`], and `now` is one second after the
 //! newest of those rows. Copying the baseline index is outside the timed
-//! section. The re-read window is [`wa_mcp::cli::config::Index`]'s default.
+//! section. The re-read window is [`wame::cli::config::Index`]'s default.
 //! Criterion uses flat sampling; each recorded duration is one call. Scratch
 //! directories live under `target/`.
 
@@ -23,11 +23,11 @@ use std::time::{Duration, Instant};
 use criterion::{Criterion, SamplingMode, criterion_group, criterion_main};
 use rusqlite::Connection;
 use support::fixture::{self, NewMessage, Options};
-use wa_mcp::index::open_read_only;
-use wa_mcp::index::rows::{Scope, ScopeMode, SyncBatch};
-use wa_mcp::index::sync::{self, Full, Incremental};
-use wa_mcp::source::mapping::{self, CHAT_GROUP};
-use wa_mcp::source::{decode, schema};
+use wame::index::open_read_only;
+use wame::index::rows::{Scope, ScopeMode, SyncBatch};
+use wame::index::sync::{self, Full, Incremental};
+use wame::source::mapping::{self, CHAT_GROUP};
+use wame::source::{decode, schema};
 
 /// Tasks.md T045 and quickstart.md §6 require one million messages.
 const MESSAGE_COUNT: u64 = 1_000_000;
@@ -177,7 +177,7 @@ fn prepare() -> Prepared {
         .to_str()
         .expect("fixture path is utf-8")
         .to_string();
-    let window_days = wa_mcp::cli::config::Index::default().reply_window_days;
+    let window_days = wame::cli::config::Index::default().reply_window_days;
     let window = i64::from(window_days) * DAY_SECS;
     assert!(
         oldest < newest - window,
@@ -459,10 +459,10 @@ fn own_jid(path: &Path) -> Option<String> {
 }
 
 fn default_scope() -> Scope {
-    let config = wa_mcp::cli::config::Scope::default();
+    let config = wame::cli::config::Scope::default();
     let mode = match config.mode {
-        wa_mcp::cli::config::ScopeMode::All => ScopeMode::All,
-        wa_mcp::cli::config::ScopeMode::Allowlist => ScopeMode::Allowlist,
+        wame::cli::config::ScopeMode::All => ScopeMode::All,
+        wame::cli::config::ScopeMode::Allowlist => ScopeMode::Allowlist,
     };
     Scope {
         mode,

@@ -7,9 +7,9 @@ use std::path::Path;
 
 use rusqlite::Connection;
 use tempfile::TempDir;
-use wa_mcp::index::open_read_only;
-use wa_mcp::index::rows::{Scope, ScopeMode, SourceChat, SourceMessage, SourcePerson, SyncBatch};
-use wa_mcp::index::sync::{Full, full, stage};
+use wame::index::open_read_only;
+use wame::index::rows::{Scope, ScopeMode, SourceChat, SourceMessage, SourcePerson, SyncBatch};
+use wame::index::sync::{Full, full, stage};
 
 const NOW: i64 = 1_700_000_000;
 const SOURCE: &str = "snap/ChatStorage.sqlite";

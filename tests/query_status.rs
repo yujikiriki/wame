@@ -7,10 +7,10 @@
 use proptest::prelude::*;
 use rusqlite::Connection;
 use tempfile::TempDir;
-use wa_mcp::index::open_read_only;
-use wa_mcp::index::open_writer;
-use wa_mcp::index::query::status::{Error, Status, get};
-use wa_mcp::index::time::to_iso;
+use wame::index::open_read_only;
+use wame::index::open_writer;
+use wame::index::query::status::{Error, Status, get};
+use wame::index::time::to_iso;
 
 const TEXT_SENTINEL: &str = "SECRET-TEXT-must-not-leak-into-sync-status-output";
 const SCOPE_SENTINEL: &str = "HIDDEN-CHAT-NAME-that-warnings-cannot-hold-xxxx";

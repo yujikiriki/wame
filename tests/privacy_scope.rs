@@ -1,4 +1,4 @@
-//! Scope applied by `wa-mcp sync` against the synthetic fixture.
+//! Scope applied by `wame sync` against the synthetic fixture.
 //!
 //! Absence checks read raw `index.db` bytes. `meta.scope` stores configured
 //! entries verbatim, so those checks use message text and chat names that
@@ -350,7 +350,7 @@ fn sync_with(home: &Path, fixture: &Fixture, scope: ScopeFile<'_>) -> Ran {
 }
 
 fn run_sync(home: &Path, args: &[&str]) -> RanWithCode {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.args(args);
     cmd.env("HOME", home);
     let asserted = cmd.assert();
@@ -426,11 +426,11 @@ fn install_preferences(home: &Path, plist: &Path) {
 }
 
 fn create_app_dir(home: &Path) -> PathBuf {
-    wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir")
+    wame::cli::paths::create_app_dir_in(home).expect("app dir")
 }
 
 fn index_db(home: &Path) -> PathBuf {
-    wa_mcp::cli::paths::app_dir_in(home).join("index.db")
+    wame::cli::paths::app_dir_in(home).join("index.db")
 }
 
 fn other_case(name: &str) -> String {

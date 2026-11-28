@@ -1,4 +1,4 @@
-# Quickstart: validating wa-mcp
+# Quickstart: validating wame
 
 Validation guide for [spec.md](spec.md). Contracts: [MCP tools](contracts/mcp-tools.md),
 [CLI](contracts/cli.md), [config](contracts/config.md). Data: [data-model.md](data-model.md).
@@ -28,7 +28,7 @@ full sync, and checks: every in-scope chat and message indexed; source and WAL h
 (SC-004); a fixture missing a required column fails with exit code 3 and the old index intact; a
 fixture missing optional columns indexes with warnings.
 
-Manual run against a fixture. `wa-mcp` reads `$HOME`, so give it a temporary home and a
+Manual run against a fixture. `wame` reads `$HOME`, so give it a temporary home and a
 `config.toml` whose `source.path` is the fixture database. Set `RUSTUP_HOME` and
 `CARGO_HOME` from the real home before overriding `HOME`: `cargo` is a rustup proxy
 and does not find a toolchain when those directories move with `HOME`.
@@ -41,12 +41,12 @@ one unknown message type, so sync also warns `unknown message type code 99 (1 me
 
 ```bash
 T=$(mktemp -d)
-mkdir -p "$T/home/Library/Application Support/wa-mcp" \
+mkdir -p "$T/home/Library/Application Support/wame" \
   "$T/home/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Preferences" \
   "$T/fixture"
 WA_FIXTURE=$(cargo run --example make_fixture -- --messages 1000 --out "$T/fixture")
 printf '[source]\npath = "%s"\n' "$WA_FIXTURE" \
-  > "$T/home/Library/Application Support/wa-mcp/config.toml"
+  > "$T/home/Library/Application Support/wame/config.toml"
 cp "$T/fixture/group.net.whatsapp.WhatsApp.shared.plist" \
   "$T/home/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Preferences/group.net.whatsapp.WhatsApp.shared.plist"
 rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
@@ -62,7 +62,7 @@ prints a snippet containing `[reunión]`.
 
 ## 3. MCP over stdio (Stories 2, 3, 5)
 
-`cargo test --test e2e_serve` spawns `wa-mcp serve` against a fixture index, performs the MCP
+`cargo test --test e2e_serve` spawns `wame serve` against a fixture index, performs the MCP
 `initialize` handshake, lists tools (expects exactly the seven), calls each tool, and checks the
 audit log has one line per call and no message text.
 
@@ -95,9 +95,9 @@ under 200 ms. `Gnuplot not found, using plotters backend` is not a failure.
 
 ```bash
 cargo build --release
-./target/release/wa-mcp doctor     # all ok with Full Disk Access (SC-008)
-./target/release/wa-mcp sync
-./target/release/wa-mcp install    # confirm the notice; restart Claude Desktop
+./target/release/wame doctor     # all ok with Full Disk Access (SC-008)
+./target/release/wame sync
+./target/release/wame install    # confirm the notice; restart Claude Desktop
 ```
 
 In Claude: confirm the seven tools are listed and ask the six sample questions from spec input

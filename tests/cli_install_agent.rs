@@ -1,4 +1,4 @@
-//! `wa-mcp install --launch-agent`.
+//! `wame install --launch-agent`.
 //!
 //! Every run sets `HOME` and `PATH` on the child. Nothing here reads a real
 //! LaunchAgents directory or invokes the real `launchctl` binary.
@@ -18,7 +18,7 @@ the model provider as part of your conversation. Excluded chats are never sent."
 
 const PROMPT: &str = "Continue? [y/N]";
 
-const LABEL: &str = "dev.wa-mcp.sync";
+const LABEL: &str = "dev.wame.sync";
 
 struct Ran {
     code: i32,
@@ -35,7 +35,7 @@ fn run_install(
     claude_log: &Path,
     invoke_launchctl: bool,
 ) -> Ran {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.arg("install");
     cmd.args(args);
     cmd.env("HOME", home);
@@ -43,9 +43,9 @@ fn run_install(
     cmd.env("LAUNCHCTL_LOG", launchctl_log);
     cmd.env("CLAUDE_LOG", claude_log);
     if invoke_launchctl {
-        cmd.env_remove("WA_MCP_TEST");
+        cmd.env_remove("WAME_TEST");
     } else {
-        cmd.env("WA_MCP_TEST", "1");
+        cmd.env("WAME_TEST", "1");
     }
     cmd.write_stdin(stdin);
     let asserted = cmd.assert();
@@ -87,7 +87,7 @@ fn write_fake_claude(bin: &Path) {
 }
 
 fn launch_agent_path(home: &Path) -> PathBuf {
-    home.join("Library/LaunchAgents/dev.wa-mcp.sync.plist")
+    home.join("Library/LaunchAgents/dev.wame.sync.plist")
 }
 
 fn mode_bits(path: &Path) -> u32 {
@@ -104,8 +104,8 @@ fn sorted_names(dir: &Path) -> Vec<String> {
     names
 }
 
-fn wa_mcp_exe() -> PathBuf {
-    fs::canonicalize(assert_cmd::cargo::cargo_bin("wa-mcp")).expect("canonicalize wa-mcp")
+fn wame_exe() -> PathBuf {
+    fs::canonicalize(assert_cmd::cargo::cargo_bin("wame")).expect("canonicalize wame")
 }
 
 fn current_uid() -> u32 {
@@ -144,8 +144,8 @@ fn sync_agent_error(path: &Path) -> Result<(), String> {
         return Err(format!("program is not absolute: {program}"));
     }
     let got = fs::canonicalize(program).map_err(|err| err.to_string())?;
-    if got != wa_mcp_exe() {
-        return Err(format!("program {got:?} is not the wa-mcp binary"));
+    if got != wame_exe() {
+        return Err(format!("program {got:?} is not the wame binary"));
     }
     if arguments[1].as_string() != Some("sync") {
         return Err(format!("second argument {:?}", arguments[1]));
@@ -242,7 +242,7 @@ fn written_plist_runs_plain_sync_every_900_seconds() {
     );
     assert!(
         ran.stdout
-            .contains("Skipped launchctl (WA_MCP_TEST is set); the agent is not loaded."),
+            .contains("Skipped launchctl (WAME_TEST is set); the agent is not loaded."),
         "{}",
         ran.stdout
     );
@@ -397,7 +397,7 @@ fn symlinked_plist_keeps_the_link_and_its_mode() {
     write_fake_claude(&bin);
     let real_dir = home.path().join("real-agents");
     fs::create_dir_all(&real_dir).expect("real dir");
-    let real = real_dir.join("dev.wa-mcp.sync.plist");
+    let real = real_dir.join("dev.wame.sync.plist");
     fs::write(&real, b"old agent").expect("old plist");
     let mut permissions = fs::metadata(&real).expect("metadata").permissions();
     permissions.set_mode(0o640);
@@ -467,7 +467,7 @@ fn declining_does_not_create_a_launch_agent() {
     assert!(
         !home
             .path()
-            .join("Library/Application Support/wa-mcp")
+            .join("Library/Application Support/wame")
             .exists()
     );
     assert!(!launchctl_log.exists());
@@ -572,7 +572,7 @@ proptest! {
         prop_assert_eq!(ran.code, 0, "{}\n{}", ran.stdout, ran.stderr);
         prop_assert!(ran.stderr.is_empty(), "{}", ran.stderr);
         prop_assert_eq!(mode_bits(&plist), mode, "mode was not kept");
-        prop_assert!(!launchctl_log.exists(), "launchctl was invoked under WA_MCP_TEST");
+        prop_assert!(!launchctl_log.exists(), "launchctl was invoked under WAME_TEST");
         prop_assert!(
             sorted_names(plist.parent().expect("LaunchAgents"))
                 .iter()

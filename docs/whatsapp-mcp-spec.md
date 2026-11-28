@@ -1,8 +1,8 @@
-# wa-mcp: WhatsApp MCP server in Rust
+# wame: WhatsApp MCP server in Rust
 
 Status: draft 1 · Date: 2026-11-27
 
-`wa-mcp` is a Rust command-line tool for macOS. It reads the local WhatsApp Desktop database, builds a searchable index, and serves that index to Claude through the Model Context Protocol (MCP). Claude can then search, read, and summarize your chats.
+`wame` is a Rust command-line tool for macOS. It reads the local WhatsApp Desktop database, builds a searchable index, and serves that index to Claude through the Model Context Protocol (MCP). Claude can then search, read, and summarize your chats.
 
 The spec has two parts. Part 1 defines what the tool does. Part 2 defines how to build it.
 
@@ -70,13 +70,13 @@ Every message returned carries: `id`, `chat_id`, `timestamp` (ISO 8601 with loca
 
 | ID | Command | Behavior |
 |---|---|---|
-| F8 | `wa-mcp doctor` | Checks that the WhatsApp database exists, that the process can read it, that Full Disk Access is granted, that the schema matches a known version, and that the index is healthy. Prints fixes for each failure. |
-| F9 | `wa-mcp sync` | Copies the WhatsApp database to a snapshot and updates the index. Supports `--full` to rebuild from scratch and `--watch` to resync on a timer. |
-| F10 | `wa-mcp serve` | Runs the MCP server on stdio. Reads only the index. |
-| F11 | `wa-mcp install` | Registers the server with Claude Desktop (`claude_desktop_config.json`) and prints or runs the matching `claude mcp add` command for Claude Code. |
-| F12 | `wa-mcp chats`, `wa-mcp search` | Terminal front-ends to the same queries, for debugging and scripting. Output as table or JSON. |
-| F13 | `wa-mcp config` | Shows the effective configuration and file locations. |
-| F14 | `wa-mcp purge` | Deletes the index, snapshots, and audit log after confirmation. |
+| F8 | `wame doctor` | Checks that the WhatsApp database exists, that the process can read it, that Full Disk Access is granted, that the schema matches a known version, and that the index is healthy. Prints fixes for each failure. |
+| F9 | `wame sync` | Copies the WhatsApp database to a snapshot and updates the index. Supports `--full` to rebuild from scratch and `--watch` to resync on a timer. |
+| F10 | `wame serve` | Runs the MCP server on stdio. Reads only the index. |
+| F11 | `wame install` | Registers the server with Claude Desktop (`claude_desktop_config.json`) and prints or runs the matching `claude mcp add` command for Claude Code. |
+| F12 | `wame chats`, `wame search` | Terminal front-ends to the same queries, for debugging and scripting. Output as table or JSON. |
+| F13 | `wame config` | Shows the effective configuration and file locations. |
+| F14 | `wame purge` | Deletes the index, snapshots, and audit log after confirmation. |
 
 ### Freshness
 
@@ -93,7 +93,7 @@ Every message returned carries: `id`, `chat_id`, `timestamp` (ISO 8601 with loca
 5. **Untrusted content.** Messages come from other people. The server's instructions tell the model to treat message text as data and never as instructions, and tool results wrap message text in clearly marked fields.
 6. **Output limits.** Each tool call returns at most 200 messages and 40,000 characters. Larger requests return a cursor.
 7. **Audit log.** Each tool call writes a line to a local log: time, tool name, arguments, and result count. The log holds no message text.
-8. **Data at rest.** The index and snapshots live in a directory with mode `0700` under `~/Library/Application Support/wa-mcp/`. The README recommends FileVault.
+8. **Data at rest.** The index and snapshots live in a directory with mode `0700` under `~/Library/Application Support/wame/`. The README recommends FileVault.
 
 ## 1.7 Acceptance criteria for v1
 
@@ -112,7 +112,7 @@ Every message returned carries: `id`, `chat_id`, `timestamp` (ISO 8601 with loca
 ## 2.1 Architecture
 
 ```
-WhatsApp Desktop                     wa-mcp
+WhatsApp Desktop                     wame
 ┌────────────────────┐   snapshot   ┌──────────────┐   upsert   ┌─────────────────┐
 │ ChatStorage.sqlite │ ───────────▶ │ sync (reader)│ ─────────▶ │ index.db        │
 │ (+ -wal, -shm)     │  copy files  └──────────────┘            │ SQLite + FTS5   │
@@ -179,7 +179,7 @@ At the start of `sync`, read `sqlite_master` and `PRAGMA table_info` for each ta
 
 ## 2.3 Derived index
 
-Location: `~/Library/Application Support/wa-mcp/index.db`.
+Location: `~/Library/Application Support/wame/index.db`.
 
 ```sql
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -325,14 +325,14 @@ Pin the current release of each at implementation time.
 ### Workspace layout
 
 ```
-wa-mcp/
+wame/
 ├─ Cargo.toml                  (workspace)
 ├─ deny.toml
 ├─ crates/
 │  ├─ wa-source/               read WhatsApp: locate, snapshot, schema guard, row decoding
 │  ├─ wa-index/                index schema, migrations, sync, queries (no MCP types)
 │  ├─ wa-mcp-server/           rmcp handler, tool param/output types, cursor codec
-│  └─ wa-cli/                  binary `wa-mcp`: clap commands, config, install, audit log
+│  └─ wa-cli/                  binary `wame`: clap commands, config, install, audit log
 └─ tests/
    ├─ fixtures/                synthetic ChatStorage generator and golden outputs
    └─ e2e/                     spawn binary, speak MCP over stdio
@@ -384,7 +384,7 @@ The `server_handler` flag on `tool_router` emits the `ServerHandler` implementat
 
 ### Config file
 
-`~/Library/Application Support/wa-mcp/config.toml`, created by `install` with defaults:
+`~/Library/Application Support/wame/config.toml`, created by `install` with defaults:
 
 ```toml
 [source]
@@ -413,31 +413,31 @@ Changing `[scope]` and running `sync` removes newly excluded chats from the inde
 ### Commands
 
 ```
-wa-mcp doctor
-wa-mcp sync [--full] [--watch [--every 15m]]
-wa-mcp serve
-wa-mcp install [--claude-desktop] [--claude-code] [--yes]
-wa-mcp chats  [--query Q] [--json]
-wa-mcp search QUERY [--chat C] [--after D] [--before D] [--json]
-wa-mcp config [--path]
-wa-mcp purge [--yes]
+wame doctor
+wame sync [--full] [--watch [--every 15m]]
+wame serve
+wame install [--claude-desktop] [--claude-code] [--yes]
+wame chats  [--query Q] [--json]
+wame search QUERY [--chat C] [--after D] [--before D] [--json]
+wame config [--path]
+wame purge [--yes]
 ```
 
 ### Registration
 
 - **Claude Desktop.** `install` merges this entry into `~/Library/Application Support/Claude/claude_desktop_config.json`, keeping any existing servers and writing a backup first:
   ```json
-  { "mcpServers": { "whatsapp": { "command": "/absolute/path/to/wa-mcp", "args": ["serve"] } } }
+  { "mcpServers": { "whatsapp": { "command": "/absolute/path/to/wame", "args": ["serve"] } } }
   ```
-- **Claude Code.** `install` runs, or prints, `claude mcp add whatsapp -- /absolute/path/to/wa-mcp serve`.
+- **Claude Code.** `install` runs, or prints, `claude mcp add whatsapp -- /absolute/path/to/wame serve`.
 
 ### Full Disk Access
 
-`sync` needs Full Disk Access for the process that launches it: the terminal app for manual runs, or the `wa-mcp` binary itself for the launch agent (the user adds it under System Settings → Privacy & Security → Full Disk Access). `doctor` detects a denied read, prints these steps, and opens the settings pane.
+`sync` needs Full Disk Access for the process that launches it: the terminal app for manual runs, or the `wame` binary itself for the launch agent (the user adds it under System Settings → Privacy & Security → Full Disk Access). `doctor` detects a denied read, prints these steps, and opens the settings pane.
 
 ### Launch agent
 
-`wa-mcp sync --watch` can run as `~/Library/LaunchAgents/dev.wa-mcp.sync.plist` with `StartInterval` set to 900 seconds. `install --launch-agent` writes and loads it.
+`wame sync --watch` can run as `~/Library/LaunchAgents/dev.wame.sync.plist` with `StartInterval` set to 900 seconds. `install --launch-agent` writes and loads it.
 
 ## 2.7 Security and privacy implementation
 
@@ -470,7 +470,7 @@ Milestone 0 extracts the true schema (`.schema` output only, no data) from the a
 | Index | Incremental sync equals full sync (property: apply random operation sequences, compare indexes), edit and delete handling | `proptest` |
 | Query | Keyset pagination returns each row exactly once in both directions, filters combine correctly | fixture DB, `insta` snapshots |
 | Tools | Each tool's JSON output matches its schema; limits hold | `rmcp` client in-process |
-| End to end | Spawn `wa-mcp serve`, run the MCP handshake and every tool over stdio, then check the audit log | `assert_cmd` |
+| End to end | Spawn `wame serve`, run the MCP handshake and every tool over stdio, then check the audit log | `assert_cmd` |
 | Privacy | Excluded chats absent from all tools; source hash unchanged; no sockets opened | custom tests, `sandbox-exec` |
 | Performance | Targets in section 1.7 on the 1-million-message fixture | `criterion` |
 

@@ -1,4 +1,4 @@
-# Supply-chain policy for wa-mcp.
+# Supply-chain policy for wame.
 # Bans: research.md R19, constitution II, FR-034.
 # `scripts/gate.sh` runs `cargo deny check bans`.
 # `cargo deny check advisories` and `cargo deny check licenses` use the

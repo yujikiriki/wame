@@ -1,4 +1,4 @@
-//! `wa-mcp sync`.
+//! `wame sync`.
 //!
 //! Locate the source, take `index.lock`, snapshot, run the schema guard, decode,
 //! and sync. Incremental when an index exists, its `schema_version` matches, and
@@ -11,7 +11,7 @@
 //! sync finish, then the process exits so the lock is released and an unpublished
 //! `index.db.new` is removed.
 //!
-//! `WA_MCP_WATCH_ITERATIONS`, when set to a positive integer, caps how many runs
+//! `WAME_WATCH_ITERATIONS`, when set to a positive integer, caps how many runs
 //! `--watch` performs. Tests use it to bound the loop; a normal run leaves it unset.
 
 use std::collections::BTreeMap;
@@ -148,15 +148,15 @@ fn interval_millis(text: &str) -> Option<u64> {
 }
 
 fn iteration_limit() -> anyhow::Result<Option<u64>> {
-    match std::env::var("WA_MCP_WATCH_ITERATIONS") {
+    match std::env::var("WAME_WATCH_ITERATIONS") {
         Err(std::env::VarError::NotPresent) => Ok(None),
         Err(std::env::VarError::NotUnicode(_)) => {
-            anyhow::bail!("WA_MCP_WATCH_ITERATIONS is not valid Unicode")
+            anyhow::bail!("WAME_WATCH_ITERATIONS is not valid Unicode")
         }
         Ok(value) if value.is_empty() => Ok(None),
         Ok(value) => match value.parse::<u64>() {
             Ok(count) if count > 0 => Ok(Some(count)),
-            _ => anyhow::bail!("WA_MCP_WATCH_ITERATIONS must be a positive integer"),
+            _ => anyhow::bail!("WAME_WATCH_ITERATIONS must be a positive integer"),
         },
     }
 }
@@ -321,7 +321,7 @@ fn schema_failure(err: &schema::Error) -> Failure {
         schema::Error::MissingRequired(_) => fail(
             3,
             format!(
-                "{err}\nRun wa-mcp doctor for details; WhatsApp's database layout is not a known version."
+                "{err}\nRun wame doctor for details; WhatsApp's database layout is not a known version."
             ),
         ),
         schema::Error::Sqlite(_) => fail(1, err),
@@ -332,7 +332,7 @@ fn access_denied(path: &Path, err: &impl std::fmt::Display) -> Failure {
     fail(
         2,
         format!(
-            "{err}\n{}\nGrant Full Disk Access to your terminal app, then run wa-mcp doctor.",
+            "{err}\n{}\nGrant Full Disk Access to your terminal app, then run wame doctor.",
             path.display()
         ),
     )

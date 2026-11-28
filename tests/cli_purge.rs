@@ -1,4 +1,4 @@
-//! `wa-mcp purge` (FR-033).
+//! `wame purge` (FR-033).
 //!
 //! Every run sets `HOME` on the child to a temp directory. Nothing here reads
 //! the real home directory or calls `launchctl`, `open`, or `claude`.
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use proptest::prelude::*;
 use tempfile::TempDir;
-use wa_mcp::cli::paths::create_app_dir_in;
+use wame::cli::paths::create_app_dir_in;
 
 const PROMPT: &str = "Delete index, snapshots and audit log? [y/N]";
 
@@ -36,7 +36,7 @@ struct Ran {
 }
 
 fn run_purge(home: &Path, args: &[&str], stdin: &str) -> Ran {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.arg("purge");
     cmd.args(args);
     cmd.env("HOME", home);
@@ -54,7 +54,7 @@ fn run_purge(home: &Path, args: &[&str], stdin: &str) -> Ran {
 fn app_dir(home: &Path) -> PathBuf {
     home.join("Library")
         .join("Application Support")
-        .join("wa-mcp")
+        .join("wame")
 }
 
 fn write_file(path: &Path, bytes: &[u8]) {
@@ -480,7 +480,7 @@ fn app_dir_symlink_is_not_followed() {
     write_file(&vault.join("snapshot-1-2").join("msg.txt"), NESTED_BYTES);
     let parent = home.path().join("Library").join("Application Support");
     fs::create_dir_all(&parent).expect("support dir");
-    let link = parent.join("wa-mcp");
+    let link = parent.join("wame");
     symlink(&vault, &link).expect("app link");
 
     let ran = run_purge(home.path(), &["--yes"], "");

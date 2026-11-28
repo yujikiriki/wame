@@ -1,4 +1,4 @@
-//! Paths under `$HOME/Library/Application Support/wa-mcp`.
+//! Paths under `$HOME/Library/Application Support/wame`.
 //!
 //! [`create_app_dir`] creates that directory with mode `0700`. [`create_file`]
 //! creates a file with mode `0600`. Path helpers do not create anything.
@@ -21,16 +21,16 @@ fn home_dir() -> io::Result<PathBuf> {
     }
 }
 
-/// `<home>/Library/Application Support/wa-mcp`. Does not create it.
+/// `<home>/Library/Application Support/wame`. Does not create it.
 ///
 /// Pure: callers and tests pass a home directory instead of changing `HOME`.
 pub fn app_dir_in(home: &Path) -> PathBuf {
     home.join("Library")
         .join("Application Support")
-        .join("wa-mcp")
+        .join("wame")
 }
 
-/// `$HOME/Library/Application Support/wa-mcp`. Does not create it.
+/// `$HOME/Library/Application Support/wame`. Does not create it.
 pub fn app_dir() -> io::Result<PathBuf> {
     Ok(app_dir_in(&home_dir()?))
 }
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn explicit_home_variants_need_no_env() {
         let home = TempDir::new().unwrap();
-        let expected = home.path().join("Library/Application Support/wa-mcp");
+        let expected = home.path().join("Library/Application Support/wame");
         assert_eq!(app_dir_in(home.path()), expected);
         let dir = create_app_dir_in(home.path()).unwrap();
         assert_eq!(dir, expected);
@@ -183,7 +183,7 @@ mod tests {
     fn expected_app_dir(home: &Path) -> PathBuf {
         home.join("Library")
             .join("Application Support")
-            .join("wa-mcp")
+            .join("wame")
     }
 
     #[test]

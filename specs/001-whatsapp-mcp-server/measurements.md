@@ -1,7 +1,7 @@
 # Performance measurements (SC-001..SC-003)
 
 Release measurements on this Apple Silicon Mac, against the synthetic fixture from
-`tests/support` (`MESSAGE_COUNT = 1_000_000`). No WhatsApp, Claude, or `wa-mcp`
+`tests/support` (`MESSAGE_COUNT = 1_000_000`). No WhatsApp, Claude, or `wame`
 app-data directory was read. No library code was changed.
 
 Machine, collected by Claude (sysctl was blocked in this session):

@@ -1,6 +1,6 @@
 //! Incremental sync against a full rebuild of the same source.
 //!
-//! The oracle is [`full`](wa_mcp::index::sync::full) on a copy of the same
+//! The oracle is [`full`](wame::index::sync::full) on a copy of the same
 //! previous index. Expected rows are read back from that database. They are
 //! not recomputed with the incremental helpers.
 
@@ -20,9 +20,9 @@ use support::fixture::{
     open_writer,
 };
 use tempfile::TempDir;
-use wa_mcp::index::rows::{Scope, ScopeMode, SyncBatch};
-use wa_mcp::index::sync::{Error, Full, Incremental, full, incremental, open_incremental};
-use wa_mcp::source::{decode, schema};
+use wame::index::rows::{Scope, ScopeMode, SyncBatch};
+use wame::index::sync::{Error, Full, Incremental, full, incremental, open_incremental};
+use wame::source::{decode, schema};
 
 const COCOA_UNIX_OFFSET: i64 = 978_307_200;
 const DAY: i64 = 86_400;
@@ -1355,7 +1355,7 @@ fn message_count(dir: &Path) -> i64 {
 }
 
 fn app_dir(home: &Path) -> PathBuf {
-    wa_mcp::cli::paths::app_dir_in(home)
+    wame::cli::paths::app_dir_in(home)
 }
 
 fn index_db(home: &Path) -> PathBuf {
@@ -1375,7 +1375,7 @@ fn install_preferences(home: &Path, plist: &Path) {
 }
 
 fn write_config(home: &Path, database: &Path, exclude_jid: Option<&str>) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let mut text = format!(
         "[source]\npath = {}\n\n[index]\nreply_window_days = {WINDOW_DAYS}\n",
         toml_basic(&database.display().to_string())
@@ -1394,7 +1394,7 @@ fn toml_basic(value: &str) -> String {
 }
 
 fn run_sync(home: &Path, args: &[&str]) -> (i32, String, String) {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp");
+    let mut cmd = Command::cargo_bin("wame").expect("wame");
     cmd.args(args);
     cmd.env("HOME", home);
     let asserted = cmd.assert();

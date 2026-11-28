@@ -1,6 +1,6 @@
 //! Health checks for the WhatsApp database and the local index.
 //!
-//! `WA_MCP_TEST`, when set, skips launching the Full Disk Access settings pane.
+//! `WAME_TEST`, when set, skips launching the Full Disk Access settings pane.
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Read};
@@ -27,7 +27,7 @@ pub fn run(_args: Args) -> anyhow::Result<()> {
         Some(_) => anyhow::bail!("HOME is empty"),
         None => anyhow::bail!("HOME is not set"),
     };
-    let open_settings = std::env::var_os("WA_MCP_TEST").is_none();
+    let open_settings = std::env::var_os("WAME_TEST").is_none();
     execute(&home, open_settings)
 }
 
@@ -185,7 +185,7 @@ fn plain_read(path: &Path) -> io::Result<()> {
 
 fn full_disk_access_fix() -> String {
     format!(
-        "Full Disk Access denied. Grant it to the terminal app that launched wa-mcp: System Settings → Privacy & Security → Full Disk Access ({SETTINGS_URL})"
+        "Full Disk Access denied. Grant it to the terminal app that launched wame: System Settings → Privacy & Security → Full Disk Access ({SETTINGS_URL})"
     )
 }
 
@@ -227,7 +227,7 @@ fn check_layout(home: &Path, database: &Path) -> (bool, String, Vec<String>) {
 fn check_index(home: &Path) -> (bool, String) {
     let path = paths::app_dir_in(home).join("index.db");
     if !path.is_file() {
-        return (false, "index is missing; run `wa-mcp sync`".to_string());
+        return (false, "index is missing; run `wame sync`".to_string());
     }
     let conn = match index::open_read_only(&path) {
         Ok(conn) => conn,
@@ -236,7 +236,7 @@ fn check_index(home: &Path) -> (bool, String) {
     if let Err(detail) = pragma_quick_check(&conn) {
         return (
             false,
-            format!("PRAGMA quick_check failed: {detail}; run `wa-mcp sync --full`"),
+            format!("PRAGMA quick_check failed: {detail}; run `wame sync --full`"),
         );
     }
     match index_age(&conn) {
@@ -274,11 +274,11 @@ fn index_age(conn: &Connection) -> Result<String, String> {
         Ok(value) => match value.parse::<i64>() {
             Ok(synced) => Ok(format!("age {}", format_age(synced))),
             Err(_) => Err(format!(
-                "last_sync_unix is not an integer ({value}); run `wa-mcp sync`"
+                "last_sync_unix is not an integer ({value}); run `wame sync`"
             )),
         },
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok("age never synced".to_string()),
-        Err(err) => Err(format!("{err}; run `wa-mcp sync`")),
+        Err(err) => Err(format!("{err}; run `wame sync`")),
     }
 }
 

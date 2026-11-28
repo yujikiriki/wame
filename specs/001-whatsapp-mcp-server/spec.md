@@ -1,4 +1,4 @@
-# Feature Specification: wa-mcp — WhatsApp history for Claude over MCP
+# Feature Specification: wame — WhatsApp history for Claude over MCP
 
 **Feature Branch**: `spec/wa-mcp-whatsapp-server`
 
@@ -7,7 +7,7 @@
 **Status**: Draft
 
 **Input**: User description: full content of `specs/input/wa-mcp-whatsapp-server.md`
-("wa-mcp: WhatsApp MCP server in Rust", draft 1, 2026-11-27). Part 2 of that document (technical
+("wame: WhatsApp MCP server in Rust", draft 1, 2026-11-27). Part 2 of that document (technical
 definition) is the technical context for the plan; this spec captures what the tool must do.
 
 ## Clarifications
@@ -22,7 +22,7 @@ definition) is the technical context for the plan; this spec captures what the t
   now; fields confirmed by `wrap2026` are required, every unverified field is optional with a
   graceful fallback; the recon is an owner-run task that adjusts the mapping. (operator)
 - Q: How does `serve` refresh a stale index at startup while staying read-only? → A: It launches
-  `wa-mcp sync` as a separate child process; its own connections stay read-only. (operator)
+  `wame sync` as a separate child process; its own connections stay read-only. (operator)
 - Q: How does Claude answer ranking questions such as "Who do I text most after midnight?" → A:
   `get_stats` takes an optional `group_by` (chat or contact) and returns the top N groups.
   (operator)
@@ -339,7 +339,7 @@ new newest-message time.
   timer, default 15 minutes).
 - **FR-029**: `serve` MUST run the MCP server on stdio, reading only the index; protocol frames are
   the only thing written to stdout. At startup, when the index is older than a threshold
-  (configurable, default 10 minutes) and WhatsApp's files are readable, it MUST launch `wa-mcp sync`
+  (configurable, default 10 minutes) and WhatsApp's files are readable, it MUST launch `wame sync`
   as a separate child process and keep answering from the existing index; `serve` itself MUST open
   the index read-only and never write it. If the child sync fails, `serve` keeps answering and
   `get_sync_status` reports the child's exit code as a warning.
@@ -347,7 +347,7 @@ new newest-message time.
   model provider) and require confirmation unless `--yes` is given; create the default configuration
   file if missing; merge the server entry into Claude Desktop's configuration after writing a backup,
   keeping existing servers; run or print the Claude Code registration command; and with
-  `--launch-agent`, install and load a launch agent that runs plain `wa-mcp sync` every 900
+  `--launch-agent`, install and load a launch agent that runs plain `wame sync` every 900
   seconds (`--watch` is a manual foreground option and is not used by the launch agent).
 - **FR-031**: `chats` and `search` MUST offer the same queries as the corresponding tools from the
   terminal, as a table or as JSON.

@@ -10,9 +10,9 @@ use std::collections::{BTreeSet, HashMap};
 use proptest::prelude::*;
 use rusqlite::Connection;
 use tempfile::TempDir;
-use wa_mcp::index::fts_query;
-use wa_mcp::index::open_writer;
-use wa_mcp::index::query::search::{
+use wame::index::fts_query;
+use wame::index::open_writer;
+use wame::index::query::search::{
     ChatFilter, Direction, Error, Filter, Hit, Key, Rank, Sender, search,
 };
 

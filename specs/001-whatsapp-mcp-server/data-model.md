@@ -1,4 +1,4 @@
-# Data Model: wa-mcp
+# Data Model: wame
 
 Phase 1 output for [plan.md](plan.md). Source names are the assumed WhatsApp layout (spec FR-003);
 the single mapping file `src/source/mapping.rs` holds them.
@@ -81,7 +81,7 @@ CREATE VIRTUAL TABLE message_fts USING fts5(
 ```
 
 Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`. A `schema_version` other than
-the binary's makes `sync` do a full rebuild and `serve` report "run `wa-mcp sync --full`". No
+the binary's makes `sync` do a full rebuild and `serve` report "run `wame sync --full`". No
 migration framework.
 
 Not stored, by decision: excluded chats and their messages (research R8); a `source_hash` (no

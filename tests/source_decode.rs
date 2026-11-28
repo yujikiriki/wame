@@ -9,10 +9,10 @@ use proptest::prelude::*;
 use rusqlite::{Connection, OpenFlags, params};
 use support::fixture::{Options, build};
 use tempfile::TempDir;
-use wa_mcp::index::rows::{SourceChat, SourceMessage, SourcePerson, SyncBatch};
-use wa_mcp::source::decode;
-use wa_mcp::source::mapping::Column;
-use wa_mcp::source::schema;
+use wame::index::rows::{SourceChat, SourceMessage, SourcePerson, SyncBatch};
+use wame::source::decode;
+use wame::source::mapping::Column;
+use wame::source::schema;
 
 const CONTACT: &str = "15550002222@s.whatsapp.net";
 const MEMBER: &str = "15550004444@s.whatsapp.net";

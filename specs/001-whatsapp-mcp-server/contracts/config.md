@@ -1,6 +1,6 @@
 # Contract: configuration file
 
-`~/Library/Application Support/wa-mcp/config.toml` (mode `0600`). Every key is optional; missing
+`~/Library/Application Support/wame/config.toml` (mode `0600`). Every key is optional; missing
 keys take the defaults below. Unknown keys are an error naming the key.
 
 ```toml
@@ -35,7 +35,7 @@ warning in the sync summary and in `get_sync_status`.
 App directory layout:
 
 ```
-~/Library/Application Support/wa-mcp/      0700
+~/Library/Application Support/wame/      0700
 ├─ config.toml                              0600
 ├─ index.db, index.db-wal, index.db-shm     0600
 ├─ index.lock                               0600

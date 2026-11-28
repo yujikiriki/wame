@@ -1,4 +1,4 @@
-//! `wa-mcp install` without `--launch-agent`.
+//! `wame install` without `--launch-agent`.
 //!
 //! Every run sets `HOME` and `PATH` on the child. Nothing here reads the real
 //! home directory or invokes the real `claude` binary.
@@ -12,7 +12,7 @@ use assert_cmd::Command;
 use proptest::prelude::*;
 use serde_json::{Map, Value};
 use tempfile::TempDir;
-use wa_mcp::cli::config::{Config, ScopeMode};
+use wame::cli::config::{Config, ScopeMode};
 
 const NOTICE: &str = "Message text that Claude reads through this tool is sent to \
 the model provider as part of your conversation. Excluded chats are never sent.";
@@ -28,7 +28,7 @@ struct Ran {
 }
 
 fn run_install(home: &Path, args: &[&str], stdin: &str, path_dir: &Path, claude_log: &Path) -> Ran {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.arg("install");
     cmd.args(args);
     cmd.env("HOME", home);
@@ -69,7 +69,7 @@ fn write_fake_claude_exit(bin: &Path, code: i32) {
 }
 
 fn app_dir(home: &Path) -> PathBuf {
-    home.join("Library/Application Support/wa-mcp")
+    home.join("Library/Application Support/wame")
 }
 
 fn config_path(home: &Path) -> PathBuf {
@@ -109,8 +109,8 @@ fn backup_names(names: &[String]) -> Vec<&str> {
         .collect()
 }
 
-fn wa_mcp_exe() -> PathBuf {
-    fs::canonicalize(assert_cmd::cargo::cargo_bin("wa-mcp")).expect("canonicalize wa-mcp")
+fn wame_exe() -> PathBuf {
+    fs::canonicalize(assert_cmd::cargo::cargo_bin("wame")).expect("canonicalize wame")
 }
 
 fn assert_server_command(command: &str) {
@@ -119,7 +119,7 @@ fn assert_server_command(command: &str) {
         "command is not absolute: {command}"
     );
     let got = fs::canonicalize(command).expect("canonicalize command");
-    assert_eq!(got, wa_mcp_exe());
+    assert_eq!(got, wame_exe());
 }
 
 fn assert_default_config(home: &Path) {
@@ -269,7 +269,7 @@ fn other_entries_kept(original: &Value, updated: &Value) -> Result<(), String> {
         return Err(format!("command is not absolute: {command}"));
     }
     let got = fs::canonicalize(command).map_err(|err| err.to_string())?;
-    let expected = wa_mcp_exe();
+    let expected = wame_exe();
     if got != expected {
         return Err(format!("command {got:?} is not {expected:?}"));
     }
@@ -664,41 +664,41 @@ fn occupied_backup_name_gets_a_numeric_suffix() {
 
 #[test]
 fn registration_command_single_quotes_shell_special_paths() {
-    let plain = wa_mcp::cli::install::claude_registration_command("/usr/local/bin/wa-mcp");
+    let plain = wame::cli::install::claude_registration_command("/usr/local/bin/wame");
     assert_eq!(
         plain,
-        "claude mcp add whatsapp -- /usr/local/bin/wa-mcp serve"
+        "claude mcp add whatsapp -- /usr/local/bin/wame serve"
     );
     assert_eq!(
         command_path_from_printed_line(&plain),
-        "/usr/local/bin/wa-mcp"
+        "/usr/local/bin/wame"
     );
 
-    let spaced = wa_mcp::cli::install::claude_registration_command("/tmp/My Tools/wa-mcp");
+    let spaced = wame::cli::install::claude_registration_command("/tmp/My Tools/wame");
     assert_eq!(
         spaced,
-        "claude mcp add whatsapp -- '/tmp/My Tools/wa-mcp' serve"
+        "claude mcp add whatsapp -- '/tmp/My Tools/wame' serve"
     );
     assert_eq!(
         command_path_from_printed_line(&spaced),
-        "/tmp/My Tools/wa-mcp"
+        "/tmp/My Tools/wame"
     );
 
-    let quoted = wa_mcp::cli::install::claude_registration_command("/tmp/it's/wa-mcp");
+    let quoted = wame::cli::install::claude_registration_command("/tmp/it's/wame");
     assert_eq!(
         quoted,
-        "claude mcp add whatsapp -- '/tmp/it'\\''s/wa-mcp' serve"
+        "claude mcp add whatsapp -- '/tmp/it'\\''s/wame' serve"
     );
-    assert_eq!(command_path_from_printed_line(&quoted), "/tmp/it's/wa-mcp");
+    assert_eq!(command_path_from_printed_line(&quoted), "/tmp/it's/wame");
 
-    let expanded = wa_mcp::cli::install::claude_registration_command("/tmp/$HOME/`id`/wa-mcp");
+    let expanded = wame::cli::install::claude_registration_command("/tmp/$HOME/`id`/wame");
     assert_eq!(
         expanded,
-        "claude mcp add whatsapp -- '/tmp/$HOME/`id`/wa-mcp' serve"
+        "claude mcp add whatsapp -- '/tmp/$HOME/`id`/wame' serve"
     );
     assert_eq!(
         command_path_from_printed_line(&expanded),
-        "/tmp/$HOME/`id`/wa-mcp"
+        "/tmp/$HOME/`id`/wame"
     );
 }
 
@@ -861,7 +861,7 @@ proptest! {
 
     #[test]
     fn any_path_is_one_pasteable_shell_word(path in shell_path()) {
-        let line = wa_mcp::cli::install::claude_registration_command(&path);
+        let line = wame::cli::install::claude_registration_command(&path);
         let word = line
             .strip_prefix("claude mcp add whatsapp -- ")
             .and_then(|rest| rest.strip_suffix(" serve"))

@@ -12,7 +12,7 @@ pub mod serve;
 pub mod sync;
 
 #[derive(Parser)]
-#[command(name = "wa-mcp")]
+#[command(name = "wame")]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,

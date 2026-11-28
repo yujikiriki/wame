@@ -1,4 +1,4 @@
-//! `wa-mcp serve`: build limits and the audit handle from config, then run MCP.
+//! `wame serve`: build limits and the audit handle from config, then run MCP.
 //!
 //! Stdout is reserved for protocol frames. This command prints nothing.
 

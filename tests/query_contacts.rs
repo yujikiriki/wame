@@ -11,8 +11,8 @@ use std::cmp::Ordering;
 use proptest::prelude::*;
 use rusqlite::Connection;
 use tempfile::TempDir;
-use wa_mcp::index::open_writer;
-use wa_mcp::index::query::contacts::{Contact, ContactChat, Filter, Key, list};
+use wame::index::open_writer;
+use wame::index::query::contacts::{Contact, ContactChat, Filter, Key, list};
 
 fn open_index() -> (TempDir, Connection) {
     let dir = tempfile::tempdir().expect("temp dir");

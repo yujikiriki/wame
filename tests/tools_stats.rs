@@ -11,11 +11,11 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use time::{OffsetDateTime, UtcOffset};
-use wa_mcp::index::open_writer;
-use wa_mcp::index::time::to_iso;
-use wa_mcp::mcp::cursor;
-use wa_mcp::mcp::page::Limits;
-use wa_mcp::mcp::server::Server;
+use wame::index::open_writer;
+use wame::index::time::to_iso;
+use wame::mcp::cursor;
+use wame::mcp::page::Limits;
+use wame::mcp::server::Server;
 
 const BODY: &str = "UNIQUE_BODY_z9";
 const GAP_6H: i64 = 6 * 3600;
@@ -793,7 +793,7 @@ async fn errors_name_the_fix_and_hide_the_index_path() {
             ))
             .await,
     );
-    assert_eq!(text, "The index has not been built yet. Run: wa-mcp sync");
+    assert_eq!(text, "The index has not been built yet. Run: wame sync");
     assert!(!text.contains(&missing_path.display().to_string()));
 
     let text = error_text(
@@ -988,7 +988,7 @@ async fn failed_calls_audit_one_line_with_count_zero() {
             ),
             _ => unreachable!(),
         };
-        assert_eq!(text, "The index has not been built yet. Run: wa-mcp sync");
+        assert_eq!(text, "The index has not been built yet. Run: wame sync");
         let lines = audit_lines(&missing_audit);
         assert_eq!(lines.len(), 1, "{tool} {lines:?}");
         assert_eq!(lines[0]["tool"], tool);

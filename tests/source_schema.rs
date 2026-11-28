@@ -10,8 +10,8 @@ use proptest::prelude::*;
 use rusqlite::{Connection, OpenFlags};
 use support::fixture::{Options, build};
 use tempfile::TempDir;
-use wa_mcp::source::mapping::{self, Column};
-use wa_mcp::source::schema::{self, Error as SchemaError};
+use wame::source::mapping::{self, Column};
+use wame::source::schema::{self, Error as SchemaError};
 
 fn open_ro(path: &Path) -> Connection {
     Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).expect("open read only")

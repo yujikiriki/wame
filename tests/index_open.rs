@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
-use wa_mcp::index::open_read_only;
-use wa_mcp::index::query::chats::{self, Filter};
-use wa_mcp::index::rows::{Scope, ScopeMode, SourceChat, SourceMessage, SyncBatch};
-use wa_mcp::index::sync::{Full, full};
+use wame::index::open_read_only;
+use wame::index::query::chats::{self, Filter};
+use wame::index::rows::{Scope, ScopeMode, SourceChat, SourceMessage, SyncBatch};
+use wame::index::sync::{Full, full};
 
 #[test]
 fn read_only_open_answers_a_query_when_wal_sidecars_are_absent() {

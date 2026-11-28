@@ -240,7 +240,7 @@ fn excluded_chat_and_contact_leave_no_trace_on_tools_or_cli() {
     }
     assert_absent(&finished.stderr, "serve stderr", &world.markers);
 
-    let audit_path = wa_mcp::cli::paths::app_dir_in(world.home.path()).join("audit.jsonl");
+    let audit_path = wame::cli::paths::app_dir_in(world.home.path()).join("audit.jsonl");
     let audit_text = fs::read_to_string(&audit_path).expect("read audit");
     let records = audit_records(&audit_text);
     assert_eq!(
@@ -380,7 +380,7 @@ impl World {
         install_preferences(home.path(), &fixture.preferences);
         write_config(home.path(), &fixture, &broadcast.jid, &direct.jid);
         let config =
-            fs::read_to_string(wa_mcp::cli::paths::app_dir_in(home.path()).join("config.toml"))
+            fs::read_to_string(wame::cli::paths::app_dir_in(home.path()).join("config.toml"))
                 .expect("read config");
         assert!(config.contains(&broadcast.jid), "{config}");
         assert!(config.contains(&direct.jid), "{config}");
@@ -644,7 +644,7 @@ fn open_read(path: &Path) -> Connection {
 }
 
 fn write_config(home: &Path, fixture: &Fixture, chat_jid: &str, contact_jid: &str) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = toml_basic(&fixture.chat_storage.display().to_string());
     let text = format!(
         "[source]\npath = {path}\n\n[scope]\nmode = \"all\"\nexclude_chats = [{}]\nexclude_contacts = [{}]\nallow_chats = []\n\n[audit]\nenabled = true\nhash_queries = true\n",
@@ -667,12 +667,12 @@ fn install_preferences(home: &Path, plist: &Path) {
 }
 
 fn run(home: &Path, args: &[&str]) -> Ran {
-    let output = Command::new(cargo_bin("wa-mcp"))
+    let output = Command::new(cargo_bin("wame"))
         .args(args)
         .env("HOME", home)
         .current_dir(home)
         .output()
-        .expect("spawn wa-mcp");
+        .expect("spawn wame");
     Ran {
         code: output.status.code().unwrap_or(1),
         stdout: String::from_utf8(output.stdout).expect("stdout utf-8"),
@@ -884,7 +884,7 @@ fn tool_body(frame: &Value) -> Value {
 
 impl Session {
     fn spawn(home: &Path) -> Self {
-        let mut child = Command::new(cargo_bin("wa-mcp"))
+        let mut child = Command::new(cargo_bin("wame"))
             .arg("serve")
             .env("HOME", home)
             .current_dir(home)
@@ -892,7 +892,7 @@ impl Session {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("spawn wa-mcp serve");
+            .expect("spawn wame serve");
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
         let stderr = child.stderr.take().expect("stderr");
@@ -960,7 +960,7 @@ impl Session {
         assert_eq!(initialized["id"], self.next_id, "{initialized}");
         assert!(initialized.get("error").is_none(), "{initialized}");
         assert_eq!(
-            initialized["result"]["serverInfo"]["name"], "wa-mcp",
+            initialized["result"]["serverInfo"]["name"], "wame",
             "{initialized}"
         );
         self.next_id += 1;

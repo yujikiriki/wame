@@ -16,7 +16,7 @@ use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
 use support::fixture::{NewMessage, Options, build, insert_message, open_writer};
 use tempfile::TempDir;
-use wa_mcp::source::snapshot::{self, Error};
+use wame::source::snapshot::{self, Error};
 
 #[test]
 fn source_and_wal_sha256_stay_unchanged() {

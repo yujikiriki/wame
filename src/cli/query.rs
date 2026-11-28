@@ -1,4 +1,4 @@
-//! `wa-mcp chats` and `wa-mcp search`.
+//! `wame chats` and `wame search`.
 //!
 //! The rows are the same ones as `list_chats` and `search_messages`. The CLI
 //! is not paged by the caller, so every matching page is printed. `--json`
@@ -105,7 +105,7 @@ fn open_index() -> Result<Connection> {
     let path =
         paths::index_path().map_err(|err| anyhow::anyhow!("{}", unreadable(&err.to_string())))?;
     if index_missing(&path)? {
-        bail!("The index has not been built yet. Run: wa-mcp sync");
+        bail!("The index has not been built yet. Run: wame sync");
     }
     index::open_read_only(&path).map_err(explain_open)
 }
@@ -144,7 +144,7 @@ fn explain_search(err: search::Error) -> anyhow::Error {
 
 fn unreadable(detail: &str) -> String {
     format!(
-        "The index is unreadable ({}). Run: wa-mcp sync --full",
+        "The index is unreadable ({}). Run: wame sync --full",
         strip_paths(detail)
     )
 }

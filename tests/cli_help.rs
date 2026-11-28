@@ -13,7 +13,7 @@ fn help_lists_eight_commands() {
     for name in COMMANDS {
         assert!(
             listed.iter().any(|got| got == name),
-            "wa-mcp --help Commands section missing {name}; listed {listed:?}\n{stdout}"
+            "wame --help Commands section missing {name}; listed {listed:?}\n{stdout}"
         );
     }
 }
@@ -45,7 +45,7 @@ fn subcommand_help_lists_contract_flags() {
         for needle in needles.iter().copied() {
             assert!(
                 stdout.contains(needle),
-                "wa-mcp {} missing {needle}\n{stdout}",
+                "wame {} missing {needle}\n{stdout}",
                 args.join(" ")
             );
         }
@@ -53,7 +53,7 @@ fn subcommand_help_lists_contract_flags() {
 }
 
 fn help_stdout(home: &TempDir, args: &[&str]) -> String {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.env("HOME", home.path());
     cmd.args(args);
     let assert = cmd.assert().success();

@@ -119,7 +119,7 @@ fn unreadable_database_reports_full_disk_access_and_skips_settings_under_test() 
     );
     assert!(
         !log.exists(),
-        "WA_MCP_TEST must not launch the Settings pane; open recorded {:?}",
+        "WAME_TEST must not launch the Settings pane; open recorded {:?}",
         fs::read_to_string(&log).ok()
     );
     drop(_restore);
@@ -305,8 +305,8 @@ fn index_schema_version_mismatch_fails() {
         drop_required: None,
     });
     point_source_at(home.path(), &source.database);
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
-    let conn = wa_mcp::index::open_writer(&dir.join("index.db")).expect("index");
+    let dir = wame::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let conn = wame::index::open_writer(&dir.join("index.db")).expect("index");
     conn.execute(
         "UPDATE meta SET value = '999' WHERE key = 'schema_version'",
         [],
@@ -402,7 +402,7 @@ fn missing_index_fails_and_names_sync() {
     assert_eq!(ran.code, 1, "{}", ran.stdout);
     let index = check_line(&ran.stdout, "index");
     assert!(index.starts_with("index: FAIL"), "{index}");
-    assert!(index.contains("wa-mcp sync"), "{index}");
+    assert!(index.contains("wame sync"), "{index}");
 }
 
 #[test]
@@ -411,7 +411,7 @@ fn garbage_index_fails() {
     let root = TempDir::new().expect("source");
     let fixture = build(root.path(), &complete_options()).expect("fixture");
     point_source_at(home.path(), &fixture.chat_storage);
-    let index_path = wa_mcp::cli::paths::app_dir_in(home.path()).join("index.db");
+    let index_path = wame::cli::paths::app_dir_in(home.path()).join("index.db");
     fs::write(&index_path, b"this is not a sqlite database").expect("garbage index");
 
     let ran = run_doctor(home.path(), true, None);
@@ -431,7 +431,7 @@ fn missing_app_dir_is_created_0700_and_snapshot_is_removed() {
         .join("group.net.whatsapp.WhatsApp.shared");
     fs::create_dir_all(&db_dir).expect("known location");
     build(&db_dir, &complete_options()).expect("fixture");
-    let app = wa_mcp::cli::paths::app_dir_in(home.path());
+    let app = wame::cli::paths::app_dir_in(home.path());
     assert!(!app.exists(), "app dir should not exist before doctor");
 
     let ran = run_doctor(home.path(), true, None);
@@ -464,7 +464,7 @@ fn complete_options() -> Options {
 }
 
 fn write_config_text(home: &Path, text: &str) -> PathBuf {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = dir.join("config.toml");
     fs::write(&path, text).expect("config");
     path
@@ -480,13 +480,13 @@ fn directory_names(dir: &Path) -> Vec<Vec<u8>> {
 }
 
 fn run_doctor(home: &Path, under_test: bool, fake_open: Option<(&Path, &Path)>) -> Ran {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.arg("doctor");
     cmd.env("HOME", home);
     if under_test {
-        cmd.env("WA_MCP_TEST", "1");
+        cmd.env("WAME_TEST", "1");
     } else {
-        cmd.env_remove("WA_MCP_TEST");
+        cmd.env_remove("WAME_TEST");
     }
     if let Some((bin, log)) = fake_open {
         cmd.env("PATH", bin);
@@ -542,7 +542,7 @@ fn held_source(options: &Options) -> HeldSource {
 }
 
 fn point_source_at(home: &Path, database: &Path) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = toml_basic_string(&database.display().to_string());
     fs::write(
         dir.join("config.toml"),
@@ -552,8 +552,8 @@ fn point_source_at(home: &Path, database: &Path) {
 }
 
 fn create_index(home: &Path, last_sync_unix: Option<i64>) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
-    let conn = wa_mcp::index::open_writer(&dir.join("index.db")).expect("index");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
+    let conn = wame::index::open_writer(&dir.join("index.db")).expect("index");
     if let Some(synced) = last_sync_unix {
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('last_sync_unix', ?1)",
@@ -698,7 +698,7 @@ fn sidecar(database: &Path, suffix: &str) -> PathBuf {
 }
 
 fn snapshot_names(home: &Path) -> Vec<String> {
-    let app = wa_mcp::cli::paths::app_dir_in(home);
+    let app = wame::cli::paths::app_dir_in(home);
     let mut names = Vec::new();
     let entries = fs::read_dir(&app).unwrap_or_else(|err| panic!("read {}: {err}", app.display()));
     for entry in entries {

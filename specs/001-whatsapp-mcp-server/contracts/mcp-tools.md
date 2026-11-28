@@ -1,6 +1,6 @@
-# Contract: MCP server (`wa-mcp serve`)
+# Contract: MCP server (`wame serve`)
 
-Transport: MCP over stdio only (FR-034). Capabilities: `tools` only. Server name `wa-mcp`, version
+Transport: MCP over stdio only (FR-034). Capabilities: `tools` only. Server name `wame`, version
 from `Cargo.toml`.
 
 **Server instructions** (verbatim intent, final wording at implementation):
@@ -73,8 +73,8 @@ Tool errors (`isError: true`) whose text names the fix, for example:
 
 - `No chat matches 'Ana'. Candidates: Ana Gómez, Anabel R. Use list_chats to browse.`
 - `Cursor is not valid for this query. Repeat the call without cursor.`
-- `The index has not been built yet. Run: wa-mcp sync`
-- `The index format is older than this version. Run: wa-mcp sync --full`
+- `The index has not been built yet. Run: wame sync`
+- `The index format is older than this version. Run: wame sync --full`
 
 No error text contains a filesystem path outside the app directory (FR-026).
 

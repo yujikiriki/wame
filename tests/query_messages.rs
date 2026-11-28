@@ -7,12 +7,12 @@ use std::cmp::Ordering;
 use proptest::prelude::*;
 use rusqlite::Connection;
 use tempfile::TempDir;
-use wa_mcp::index::chatref::ChatRef;
-use wa_mcp::index::open_writer;
-use wa_mcp::index::query::messages::{
+use wame::index::chatref::ChatRef;
+use wame::index::open_writer;
+use wame::index::query::messages::{
     Direction, Error, Filter, Key, Media, Message, Order, Sender, SenderFilter, list,
 };
-use wa_mcp::index::time::{parse, to_iso};
+use wame::index::time::{parse, to_iso};
 
 fn open_index() -> (TempDir, Connection) {
     let dir = tempfile::tempdir().expect("temp dir");

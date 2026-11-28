@@ -1,4 +1,4 @@
-# Research: wa-mcp
+# Research: wame
 
 Phase 0 output for [plan.md](plan.md). Each entry: decision, rationale, alternatives. Library facts
 were checked with context7 on 2026-11-27; pin exact versions at implementation time and re-check
@@ -8,7 +8,7 @@ the macro surface against the pinned `rmcp`.
 
 - **Decision**: `rmcp` with `default-features = false` and features `server`, `macros`,
   `transport-io` (add `schemars` only if the pinned version gates the re-export behind it). Use
-  `#[tool_router]` on the tool impl and `#[tool_handler(name = "wa-mcp", instructions = "...")]` on
+  `#[tool_router]` on the tool impl and `#[tool_handler(name = "wame", instructions = "...")]` on
   `impl ServerHandler`; no hand-written `get_info`. Use `rmcp::schemars` (re-export) so the schema
   crate version always matches `rmcp`.
 - **Rationale**: `transport-io` is the server-side stdio transport. HTTP exists only behind
@@ -170,7 +170,7 @@ the macro surface against the pinned `rmcp`.
 
 ## R17. Paths and configuration
 
-- **Decision**: app dir `$HOME/Library/Application Support/wa-mcp/` built from `$HOME` (macOS
+- **Decision**: app dir `$HOME/Library/Application Support/wame/` built from `$HOME` (macOS
   only); created `0700`, files `0600`. Config is `config.toml` read with `serde` + `toml`, every
   field defaulted (input §2.6 plus `audit.hash_queries = false`, `stats.starter_gap_hours = 6`).
 - **Rationale**: `directories::ProjectDirs` on macOS yields a bundle-style folder name that does not
@@ -182,7 +182,7 @@ the macro surface against the pinned `rmcp`.
   `serde_json` after copying the original to `claude_desktop_config.json.bak-<unix-ts>`; a
   malformed file stops with an error and is left untouched. For Claude Code it runs
   `claude mcp add whatsapp -- <abs path> serve` when `--claude-code` is given and `claude` is on
-  PATH, otherwise prints it. `--launch-agent` writes `~/Library/LaunchAgents/dev.wa-mcp.sync.plist`
+  PATH, otherwise prints it. `--launch-agent` writes `~/Library/LaunchAgents/dev.wame.sync.plist`
   (`plist` crate; `ProgramArguments = [<abs path>, "sync"]`, `StartInterval = 900`) and loads it
   with `launchctl bootstrap gui/<uid>`.
 - **Rationale**: FR-030 and the background-job clarification.

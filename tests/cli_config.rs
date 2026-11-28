@@ -1,4 +1,4 @@
-//! `wa-mcp config` prints the effective configuration and file locations.
+//! `wame config` prints the effective configuration and file locations.
 //!
 //! Every run sets `HOME` on the child only. Paths are computed with
 //! `cli::paths::app_dir_in`. Nothing here reads a real home directory.
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use proptest::prelude::*;
 use tempfile::TempDir;
-use wa_mcp::cli::paths::app_dir_in;
+use wame::cli::paths::app_dir_in;
 
 const MESSAGES_CAP: u64 = 200;
 const CHARS_CAP: u64 = 40_000;
@@ -63,7 +63,7 @@ struct Effective {
 }
 
 fn command(args: &[&str]) -> Command {
-    let mut cmd = Command::cargo_bin("wa-mcp").expect("wa-mcp binary");
+    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
     cmd.arg("config");
     cmd.args(args);
     cmd

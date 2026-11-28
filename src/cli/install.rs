@@ -1,6 +1,6 @@
 //! Register the stdio server with Claude Desktop, Claude Code, and a launch agent.
 //!
-//! `WA_MCP_TEST`, when set, skips `launchctl bootstrap`.
+//! `WAME_TEST`, when set, skips `launchctl bootstrap`.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Write};
@@ -29,7 +29,7 @@ const PROMPT: &str = "Continue? [y/N]";
 
 const RESTART: &str = "Claude must be restarted.";
 
-const LAUNCH_AGENT_LABEL: &str = "dev.wa-mcp.sync";
+const LAUNCH_AGENT_LABEL: &str = "dev.wame.sync";
 
 const LAUNCH_AGENT_INTERVAL: i64 = 900;
 
@@ -69,7 +69,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         Some(_) => anyhow::bail!("HOME is empty"),
         None => anyhow::bail!("HOME is not set"),
     };
-    let load_launch_agent = std::env::var_os("WA_MCP_TEST").is_none();
+    let load_launch_agent = std::env::var_os("WAME_TEST").is_none();
     execute(
         &home,
         &args,
@@ -122,11 +122,11 @@ fn say(stdout: &mut impl Write, line: &str) -> io::Result<()> {
 fn current_exe() -> anyhow::Result<String> {
     let path = std::env::current_exe()?;
     if !path.is_absolute() {
-        anyhow::bail!("wa-mcp path is not absolute");
+        anyhow::bail!("wame path is not absolute");
     }
     path.to_str()
         .map(str::to_string)
-        .ok_or_else(|| anyhow::anyhow!("wa-mcp path is not UTF-8"))
+        .ok_or_else(|| anyhow::anyhow!("wame path is not UTF-8"))
 }
 
 fn write_default_config(home: &Path) -> anyhow::Result<String> {
@@ -166,7 +166,7 @@ fn install_desktop(home: &Path, exe: &str) -> anyhow::Result<String> {
         Ok(original) => {
             let updated = merge_desktop(&original, exe).map_err(|err| {
                 anyhow::anyhow!(
-                    "{err} Claude Desktop config at {} was left unchanged. Fix the file, then run wa-mcp install again.",
+                    "{err} Claude Desktop config at {} was left unchanged. Fix the file, then run wame install again.",
                     path.display()
                 )
             })?;
@@ -347,7 +347,7 @@ fn is_executable_file(path: &Path) -> bool {
 fn launch_agent_path(home: &Path) -> PathBuf {
     home.join("Library")
         .join("LaunchAgents")
-        .join("dev.wa-mcp.sync.plist")
+        .join("dev.wame.sync.plist")
 }
 
 fn install_launch_agent(
@@ -380,7 +380,7 @@ fn install_launch_agent(
     } else {
         say(
             stdout,
-            "Skipped launchctl (WA_MCP_TEST is set); the agent is not loaded.",
+            "Skipped launchctl (WAME_TEST is set); the agent is not loaded.",
         )?;
     }
     Ok(())

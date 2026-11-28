@@ -1,6 +1,6 @@
 //! `sync --watch [--every]`.
 //!
-//! `WA_MCP_WATCH_ITERATIONS`, set on the `wa-mcp` process, caps how many syncs
+//! `WAME_WATCH_ITERATIONS`, set on the `wame` process, caps how many syncs
 //! the foreground loop runs before it exits. Unset, the loop repeats until
 //! SIGINT or SIGTERM. Tests set `HOME` to a temp directory and never call
 //! `launchctl`, `open`, or `claude`.
@@ -136,7 +136,7 @@ fn watch_keeps_going_when_another_sync_holds_the_lock() {
     let home = TempDir::new().expect("home");
     let source = live_source();
     point_source_at(home.path(), &source.database);
-    let lock_path = wa_mcp::cli::paths::app_dir_in(home.path()).join("index.lock");
+    let lock_path = wame::cli::paths::app_dir_in(home.path()).join("index.lock");
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
@@ -249,7 +249,7 @@ fn sigterm_between_runs_exits_cleanly_and_releases_the_lock() {
     );
     let held = child.child.try_wait().expect("poll").is_none();
     assert!(held, "watch exited before SIGTERM");
-    let lock_path = wa_mcp::cli::paths::app_dir_in(home.path()).join("index.lock");
+    let lock_path = wame::cli::paths::app_dir_in(home.path()).join("index.lock");
     let probe = OpenOptions::new()
         .read(true)
         .write(true)
@@ -302,7 +302,7 @@ fn a_bad_iteration_cap_exits_without_syncing() {
     );
     assert_eq!(ran.code, 1, "stderr:\n{}", ran.stderr);
     assert!(
-        ran.stderr.contains("WA_MCP_WATCH_ITERATIONS"),
+        ran.stderr.contains("WAME_WATCH_ITERATIONS"),
         "stderr:\n{}",
         ran.stderr
     );
@@ -434,9 +434,7 @@ struct Watch {
 }
 
 fn spawn(home: &Path, args: &[&str], iterations: Option<&str>) -> Watch {
-    let mut child = command(home, args, iterations)
-        .spawn()
-        .expect("spawn wa-mcp");
+    let mut child = command(home, args, iterations).spawn().expect("spawn wame");
     let stdout = child.stdout.take().expect("stdout");
     let stderr = child.stderr.take().expect("stderr");
     Watch {
@@ -448,9 +446,7 @@ fn spawn(home: &Path, args: &[&str], iterations: Option<&str>) -> Watch {
 
 fn run(home: &Path, args: &[&str], iterations: Option<&str>, timeout: Duration) -> Ran {
     let started = Instant::now();
-    let mut child = command(home, args, iterations)
-        .spawn()
-        .expect("spawn wa-mcp");
+    let mut child = command(home, args, iterations).spawn().expect("spawn wame");
     let mut stdout = child.stdout.take().expect("stdout");
     let mut stderr = child.stderr.take().expect("stderr");
     let (out_tx, out_rx) = mpsc::channel();
@@ -478,14 +474,14 @@ fn run(home: &Path, args: &[&str], iterations: Option<&str>, timeout: Duration) 
 }
 
 fn command(home: &Path, args: &[&str], iterations: Option<&str>) -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin("wa-mcp"));
+    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin("wame"));
     cmd.args(args)
         .env("HOME", home)
-        .env_remove("WA_MCP_WATCH_ITERATIONS")
+        .env_remove("WAME_WATCH_ITERATIONS")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(iterations) = iterations {
-        cmd.env("WA_MCP_WATCH_ITERATIONS", iterations);
+        cmd.env("WAME_WATCH_ITERATIONS", iterations);
     }
     cmd
 }
@@ -537,7 +533,7 @@ fn wait_exit(child: &mut Child, timeout: Duration) -> ExitStatus {
             Ok(None) if start.elapsed() > timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
-                panic!("wa-mcp did not exit within {timeout:?}");
+                panic!("wame did not exit within {timeout:?}");
             }
             Ok(None) => thread::sleep(Duration::from_millis(20)),
             Err(err) => panic!("wait: {err}"),
@@ -576,7 +572,7 @@ fn terminate(pid: u32) {
         fn kill(pid: i32, sig: i32) -> i32;
     }
     let pid = i32::try_from(pid).expect("pid fits in i32");
-    // SAFETY: `pid` is the child `wa-mcp` we spawned, and 15 is SIGTERM.
+    // SAFETY: `pid` is the child `wame` we spawned, and 15 is SIGTERM.
     let rc = unsafe { kill(pid, 15) };
     assert_eq!(rc, 0, "SIGTERM {pid}");
 }
@@ -685,7 +681,7 @@ fn insert_marked(writer: &Connection) {
 }
 
 fn point_source_at(home: &Path, database: &Path) {
-    let dir = wa_mcp::cli::paths::create_app_dir_in(home).expect("app dir");
+    let dir = wame::cli::paths::create_app_dir_in(home).expect("app dir");
     let path = toml_basic_string(&database.display().to_string());
     fs::write(
         dir.join("config.toml"),
@@ -711,7 +707,7 @@ fn toml_basic_string(value: &str) -> String {
 }
 
 fn index_db(home: &Path) -> PathBuf {
-    wa_mcp::cli::paths::app_dir_in(home).join("index.db")
+    wame::cli::paths::app_dir_in(home).join("index.db")
 }
 
 fn index_texts(index: &Path) -> Vec<String> {
@@ -735,7 +731,7 @@ fn quick_check(index: &Path) -> Vec<String> {
 }
 
 fn snapshot_names(home: &Path) -> Vec<String> {
-    let app = wa_mcp::cli::paths::app_dir_in(home);
+    let app = wame::cli::paths::app_dir_in(home);
     let mut names = Vec::new();
     let entries = match fs::read_dir(&app) {
         Ok(entries) => entries,

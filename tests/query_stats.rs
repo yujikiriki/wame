@@ -10,9 +10,9 @@ use proptest::prelude::*;
 use rusqlite::Connection;
 use tempfile::TempDir;
 use time::{Date, Month, OffsetDateTime, Time, UtcOffset};
-use wa_mcp::index::chatref::{self, ChatRef};
-use wa_mcp::index::open_writer;
-use wa_mcp::index::query::stats::{
+use wame::index::chatref::{self, ChatRef};
+use wame::index::open_writer;
+use wame::index::query::stats::{
     Counts, Error, Group, GroupBy, GroupKey, Metric, MonthCount, Query, ReplyTime, Starters, Stats,
     Summary, compute,
 };
@@ -464,7 +464,7 @@ fn local_buckets_cross_a_utc_month_boundary_and_local_midnight() {
         Time::MIDNIGHT,
     )
     .unix_timestamp();
-    let midnight = wa_mcp::index::time::parse("2026-06-17").expect("local midnight");
+    let midnight = wame::index::time::parse("2026-06-17").expect("local midnight");
     let mut timed = Vec::new();
     for step in -14..=14 {
         timed.push((boundary + step * 3600, true));
@@ -848,7 +848,7 @@ fn grouped_summaries_match_hand_counted_boundaries() {
         Time::MIDNIGHT,
     )
     .unix_timestamp();
-    let midnight = wa_mcp::index::time::parse("2026-06-17").expect("local midnight");
+    let midnight = wame::index::time::parse("2026-06-17").expect("local midnight");
     let mut clock_rows = Vec::new();
     for step in -14..=14 {
         clock_rows.push((boundary + step * 3600, true));

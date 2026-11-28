@@ -1,4 +1,4 @@
-# wa-mcp Constitution
+# wame Constitution
 
 ## Core Principles
 
@@ -58,7 +58,7 @@ feature by feature.
 
 ### V. Canonical Project Structure
 
-- One Cargo package produces one binary, `wa-mcp`, with four top-level modules:
+- One Cargo package produces one binary, `wame`, with four top-level modules:
   - `source`: locate, snapshot, schema guard, decode WhatsApp rows.
   - `index`: index schema, sync, queries. It contains no MCP types.
   - `mcp`: `rmcp` server, tool parameter and output types, cursors.
