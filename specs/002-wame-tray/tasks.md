@@ -173,7 +173,7 @@ Q2).
 
 **Independent Test**: `cargo test -p wame-tray`.
 
-- [ ] T018 [US4] Extend `crates/wame-tray/src/model.rs` for the Doctor transitions and rendering:
+- [X] T018 [US4] Extend `crates/wame-tray/src/model.rs` for the Doctor transitions and rendering:
   - "Running doctor…".
   - The summary: "Doctor: all checks ok" or "Doctor: N check(s) failed".
   - A `✗ <name>: <detail>` line per failure, using data-model.md `Check.name` and `Check.detail`.
