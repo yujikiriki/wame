@@ -1,0 +1,57 @@
+---
+source: tests/tools_chats.rs
+expression: page
+---
+{
+  "items": [
+    {
+      "archived": false,
+      "id": 4,
+      "kind": "group",
+      "last_message_at": "TS",
+      "message_count": 1,
+      "name": "Family"
+    },
+    {
+      "archived": false,
+      "id": 1,
+      "kind": "direct",
+      "last_message_at": "TS",
+      "message_count": 4,
+      "name": "Harbor"
+    },
+    {
+      "archived": false,
+      "id": 2,
+      "kind": "direct",
+      "last_message_at": "TS",
+      "message_count": 1,
+      "name": "Ana Gómez"
+    },
+    {
+      "archived": false,
+      "id": 7,
+      "kind": "direct",
+      "last_message_at": "TS",
+      "message_count": 2,
+      "name": "Dr. Smith"
+    },
+    {
+      "archived": false,
+      "id": 3,
+      "kind": "direct",
+      "last_message_at": "TS",
+      "message_count": 0,
+      "name": "Anabel Ruiz"
+    },
+    {
+      "archived": false,
+      "id": 6,
+      "kind": "broadcast",
+      "last_message_at": null,
+      "message_count": 0,
+      "name": "Bulletin"
+    }
+  ],
+  "truncated": false
+}

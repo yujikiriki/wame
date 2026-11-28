@@ -299,7 +299,15 @@ async fn server_instructions_and_tool_descriptions() {
     let tools = Server::tool_router().list_all();
     let mut names: Vec<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
     names.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
-    assert_eq!(names, ["get_message_context", "search_messages"]);
+    assert_eq!(
+        names,
+        [
+            "get_chat_messages",
+            "get_message_context",
+            "list_chats",
+            "search_messages",
+        ]
+    );
     for tool in &tools {
         let description = tool.description.as_ref().expect("description");
         assert!(description.ends_with(UNTRUSTED), "{description}");
