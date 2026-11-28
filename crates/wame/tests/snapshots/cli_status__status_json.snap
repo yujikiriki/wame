@@ -1,0 +1,13 @@
+---
+source: crates/wame/tests/cli_status.rs
+expression: redacted
+---
+{
+  "chats": 4,
+  "index_age_seconds": 0,
+  "last_sync_at": "TS",
+  "messages": 4,
+  "newest_message_at": "TS",
+  "oldest_message_at": "TS",
+  "warnings": []
+}
