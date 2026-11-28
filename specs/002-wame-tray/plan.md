@@ -92,7 +92,7 @@ Post-design re-check (after Phase 1): PASS, with no new violations. Complexity T
 | FR-022 | `locate.rs` unit tests for override, then sibling, then PATH, and for not found. |
 | FR-023, FR-024, FR-027, FR-028 | `model.rs` and `parse.rs` unit tests: the rendering of each state into menu lines, age and count formatting, and doctor parsing including the readable-check advice. |
 | FR-025, FR-026, FR-033 | `model.rs` transition tests with injected `Instant`s: deadlines, skipping while busy, refresh after a job, items disabled while busy, and no auto-sync transition. |
-| FR-029, FR-030 | `runner.rs` test: `config --path` output maps to its parent dir. `model.rs` test: Quit while busy yields Exit without a kill. |
+| FR-029, FR-030 | `model.rs` test: `config --path` output maps to its parent dir (T019). `model.rs` test: Quit while busy yields Exit without a kill. |
 | FR-032 | `icon.rs` tests (36×36×4 bytes, colour channels zero, non-empty alpha). `model.rs` test pins `TrayConfig` (templated, autosave `dev.wame.tray`, 36 px at scale 2.0). `tests/guarantees.rs` asserts that main.rs passes them from `TrayConfig`. |
 | FR-040, FR-041 | Doc review against quickstart. |
 | SC-005 | `tests/runner_fake.rs` against a fake `wame` for success, busy, not built, not found and other failure. |

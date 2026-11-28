@@ -63,7 +63,8 @@ refresh_pending: bool                      # a Sync/FullSync/Doctor finished whi
 | Job done (Doctor) | — | `running = None`; outcome = the summary; `doctor` = the failures; refresh |
 | Status done | — | `status_inflight = false`; status = Snapshot, NotBuilt, NotFound, Unexpected or Error(line). `outcome` is untouched (clarify Q2). |
 | Status done | `refresh_pending` and the binary is present | as above, then `refresh_pending = false`, run `Status` and set `status_inflight` (FR-025: one refresh after the action, reading the post-action index) |
-| User: Open data folder | the binary is present | run `ConfigPath` in the background; on Ok, run `open <parent>` (the only non-wame process; it opens Finder and writes nothing) |
+| User: Open data folder | the binary is present (a sync or doctor may be running) | run `ConfigPath` in the background, like `Status`: `running`, `outcome` and `doctor` are untouched, so it never disables Sync or Doctor and never erases "Syncing…" or an earlier failure (review of T019) |
+| ConfigPath done | — | Ok with a parent directory → run `open <parent>` (the only non-wame process; one argument, no shell; it opens Finder and writes nothing). Ok with no parent (empty output) → "wame failed"; any other outcome → its FR-027 phrase. The failure phrase replaces the outcome line only when `running == None`; while a sync or doctor runs it is dropped, since that job's own outcome follows. |
 | User: Quit | — | exit the event loop. A running child is not killed (FR-030). |
 
 The tray has no automatic sync transition at all (FR-033).
