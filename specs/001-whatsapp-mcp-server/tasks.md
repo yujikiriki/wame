@@ -124,7 +124,7 @@ no trace of the excluded chat or the contact's direct chat; purge removes stored
 
 - [ ] T032 [P] [US4] Scope tests in `tests/privacy_scope.rs` driving `cli sync` on fixtures: exclude by name and by JID, excluded contact loses only the direct chat (group messages stay), allowlist, exclusion wins over allowlist, a newly excluded chat removed on the next sync, unknown scope name reported as a warning (FR-036; data-model.md Validation "Scope"). Tests only: do not edit `src/`; report a failing scope test so it is fixed against T015
 - [X] T033 [P] [US4] Implement `src/cli/config_cmd.rs` (FR-032) per contracts/cli.md `config`; tests in `tests/cli_config.rs`
-- [ ] T034 [P] [US4] Implement `src/cli/purge.rs` (FR-033) per contracts/cli.md `purge`, keeping `config.toml`; tests in `tests/cli_purge.rs` incl. leftover snapshot dirs and refusal without confirmation
+- [X] T034 [P] [US4] Implement `src/cli/purge.rs` (FR-033) per contracts/cli.md `purge`, keeping `config.toml`; tests in `tests/cli_purge.rs` incl. leftover snapshot dirs and refusal without confirmation
 - [ ] T035 [US4] No-network and read-only tests in `tests/privacy_runtime.rs`: run `sync` and `serve` (with every tool call) under `sandbox-exec` with `(deny network*)` and assert success (FR-034, SC-006); assert `serve` leaves `index.db` byte-identical and never creates a writer (FR-029); assert app dir 0700 and every created file 0600 (FR-040). Depends on T028
 
 ---
