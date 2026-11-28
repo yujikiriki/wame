@@ -1,6 +1,7 @@
 //! `wa-mcp serve` on a fixture index, speaking raw JSON-RPC on stdio.
 //!
-//! Stdout must be protocol frames only. Closing stdin must exit 0.
+//! Stdout must be protocol frames only. `tools/list` returns exactly the seven
+//! tools, and each tools/call appends one audit line. Closing stdin must exit 0.
 
 #[allow(dead_code)]
 mod support;
@@ -207,6 +208,177 @@ fn serve_speaks_jsonrpc_for_both_tools_and_audits_from_config() {
         Some(u64::try_from(around.len()).unwrap())
     );
     assert!(records[1]["ts"].as_str().is_some_and(|ts| ts.contains('T')));
+}
+
+#[test]
+fn each_listed_tool_appends_one_audit_line() {
+    let prepared = prepare(true, true);
+    let home = prepared.home.path();
+    let audit = seed_audit(home);
+
+    let mut session = Session::spawn(Home::Dir(home.to_path_buf()));
+    let mut frames = Vec::new();
+    let mut next_id = 1_i64;
+
+    session.send(&json!({
+        "jsonrpc": "2.0",
+        "id": next_id,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "e2e", "version": "0"}
+        }
+    }));
+    let initialized = session.recv_frame(&mut frames);
+    assert_eq!(initialized["id"], next_id, "{initialized}");
+    next_id += 1;
+    session.send(&json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+    }));
+    session.send(&json!({
+        "jsonrpc": "2.0",
+        "id": next_id,
+        "method": "tools/list",
+        "params": {}
+    }));
+    let listed = session.recv_frame(&mut frames);
+    assert_eq!(listed["id"], next_id, "{listed}");
+    next_id += 1;
+    assert_eq!(
+        tool_names(&listed),
+        sorted_names([
+            "get_chat_messages",
+            "get_message_context",
+            "get_stats",
+            "get_sync_status",
+            "list_chats",
+            "list_contacts",
+            "search_messages",
+        ]),
+        "tools/list: {listed}"
+    );
+
+    let mut calls = Vec::new();
+    let mut leaked = Vec::new();
+    let list_chats = call_tool(
+        &mut session,
+        &mut frames,
+        &mut next_id,
+        &mut calls,
+        &mut leaked,
+        "list_chats",
+        &json!({}),
+    );
+    let chat_id = list_chats["items"]
+        .as_array()
+        .and_then(|items| items.first())
+        .and_then(|item| item.get("id"))
+        .cloned()
+        .unwrap_or_else(|| panic!("list_chats returned no chat: {list_chats}"));
+    let searched = call_tool(
+        &mut session,
+        &mut frames,
+        &mut next_id,
+        &mut calls,
+        &mut leaked,
+        "search_messages",
+        &json!({"query": QUERY}),
+    );
+    let message_id = searched["items"]
+        .as_array()
+        .and_then(|items| items.first())
+        .and_then(|item| item.get("message"))
+        .and_then(|message| message.get("id"))
+        .cloned()
+        .unwrap_or_else(|| panic!("search_messages returned no message: {searched}"));
+    call_tool(
+        &mut session,
+        &mut frames,
+        &mut next_id,
+        &mut calls,
+        &mut leaked,
+        "get_chat_messages",
+        &json!({"chat": chat_id}),
+    );
+    call_tool(
+        &mut session,
+        &mut frames,
+        &mut next_id,
+        &mut calls,
+        &mut leaked,
+        "get_message_context",
+        &json!({"message_id": message_id, "before": 0, "after": 0}),
+    );
+    call_tool(
+        &mut session,
+        &mut frames,
+        &mut next_id,
+        &mut calls,
+        &mut leaked,
+        "list_contacts",
+        &json!({}),
+    );
+    call_tool(
+        &mut session,
+        &mut frames,
+        &mut next_id,
+        &mut calls,
+        &mut leaked,
+        "get_stats",
+        &json!({}),
+    );
+    call_tool(
+        &mut session,
+        &mut frames,
+        &mut next_id,
+        &mut calls,
+        &mut leaked,
+        "get_sync_status",
+        &json!({}),
+    );
+
+    let finished = session.finish();
+    frames.extend(finished.extra_stdout);
+    assert_eq!(finished.code, Some(0), "stderr:\n{}", finished.stderr);
+    assert_only_frames(&frames);
+    assert_eq!(
+        calls.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "list_chats",
+            "search_messages",
+            "get_chat_messages",
+            "get_message_context",
+            "list_contacts",
+            "get_stats",
+            "get_sync_status",
+        ]
+    );
+
+    let audit_text = fs::read_to_string(&audit).expect("read audit");
+    let records = audit_records(&audit_text);
+    assert_eq!(
+        records.len(),
+        calls.len(),
+        "one audit line per tool call:\n{audit_text}"
+    );
+    for (record, tool) in records.iter().zip(&calls) {
+        assert_eq!(record["tool"], tool.as_str(), "{record}");
+        assert!(record["count"].as_u64().is_some(), "{record}");
+        assert!(
+            record["ts"].as_str().is_some_and(|ts| ts.contains('T')),
+            "{record}"
+        );
+    }
+    leaked.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+    leaked.dedup();
+    for secret in &leaked {
+        assert!(
+            !audit_text.contains(secret),
+            "audit contains result text {secret:?}:\n{audit_text}"
+        );
+    }
 }
 
 #[test]
@@ -771,6 +943,53 @@ fn tool_body(frame: &Value) -> Value {
     assert_eq!(blocks[0]["type"], "text", "{result}");
     let text = blocks[0]["text"].as_str().expect("text block");
     serde_json::from_str(text).unwrap_or_else(|err| panic!("tool text is not JSON: {text}: {err}"))
+}
+
+fn call_tool(
+    session: &mut Session,
+    frames: &mut Vec<String>,
+    next_id: &mut i64,
+    calls: &mut Vec<String>,
+    leaked: &mut Vec<String>,
+    name: &str,
+    args: &Value,
+) -> Value {
+    let id = *next_id;
+    *next_id += 1;
+    session.send(&json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "method": "tools/call",
+        "params": {"name": name, "arguments": args}
+    }));
+    let frame = session.recv_frame(frames);
+    assert_eq!(frame["id"], id, "{frame}");
+    let body = tool_body(&frame);
+    calls.push(name.to_string());
+    result_strings(&body, leaked);
+    body
+}
+
+fn result_strings(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                if matches!(key.as_str(), "text" | "snippet" | "name" | "chat_name")
+                    && let Some(text) = child.as_str()
+                    && text.chars().count() >= 4
+                {
+                    out.push(text.to_string());
+                }
+                result_strings(child, out);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                result_strings(item, out);
+            }
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
 }
 
 fn audit_records(text: &str) -> Vec<Value> {
