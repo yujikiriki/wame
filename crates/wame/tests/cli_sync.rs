@@ -455,6 +455,8 @@ fn invalid_config_exits_1() {
     );
 }
 
+/// Also pins the tray contract (specs/002-wame-tray FR-013): wame-tray maps stderr
+/// containing "another sync is running" to its "Sync already running" state.
 #[test]
 fn another_sync_exits_1() {
     let home = TempDir::new().expect("home");
