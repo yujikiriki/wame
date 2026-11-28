@@ -43,8 +43,8 @@ root.
 
 - [X] T001 (claude-run) Record the baseline dependency tree before the move: `cargo tree -e normal --prefix none | sort -u > specs/002-wame-tray/baseline-tree.txt`. It is used by T005 (R5).
 - [X] T002 (claude-run) Move the package. Run `git mv src tests benches examples crates/wame/` and `git mv Cargo.toml crates/wame/Cargo.toml`. In `crates/wame/Cargo.toml`, use `version.workspace = true`, `edition.workspace = true` and `publish.workspace = true`, and keep `rust-version = "1.89"`. Write a new virtual root `Cargo.toml`: `[workspace] members = ["crates/wame"]`, `default-members = ["crates/wame"]`, `resolver = "3"`, `[workspace.package] version = "0.1.0", edition = "2024", publish = false` (research.md T9). Then `cargo test --workspace` must pass unchanged.
-- [ ] T003 [P] Fix the bench scratch path: in `crates/wame/benches/search.rs` (~line 399) and `crates/wame/benches/sync.rs` (~line 201), replace `env!("CARGO_MANIFEST_DIR")/target/t045-scratch` with `Path::new(env!("CARGO_TARGET_TMPDIR")).join("t045-scratch")`, and update `specs/001-whatsapp-mcp-server/measurements.md` (~line 30). Acceptance: `cargo bench -p wame --no-run` succeeds and `git status --short` stays clean afterwards (FR-006).
-- [ ] T004 [P] Gate and deny. In `scripts/gate.sh`, run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `cargo deny check bans licenses`. In `deny.toml`, add `targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]` under `[graph]`. Acceptance: `scripts/gate.sh` exits 0. This includes the licenses check, which needs `publish = false` from T002 (FR-004, FR-005).
+- [X] T003 [P] Fix the bench scratch path: in `crates/wame/benches/search.rs` (~line 399) and `crates/wame/benches/sync.rs` (~line 201), replace `env!("CARGO_MANIFEST_DIR")/target/t045-scratch` with `Path::new(env!("CARGO_TARGET_TMPDIR")).join("t045-scratch")`, and update `specs/001-whatsapp-mcp-server/measurements.md` (~line 30). Acceptance: `cargo bench -p wame --no-run` succeeds and `git status --short` stays clean afterwards (FR-006).
+- [X] T004 [P] Gate and deny. In `scripts/gate.sh`, run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `cargo deny check bans licenses`. In `deny.toml`, add `targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]` under `[graph]`. Acceptance: `scripts/gate.sh` exits 0. This includes the licenses check, which needs `publish = false` from T002 (FR-004, FR-005).
 
 ---
 
@@ -209,7 +209,7 @@ Q2).
   Depends on T007 and T015.
 - [ ] T021 Run quickstart §1–§3 (`specs/002-wame-tray/quickstart.md`) on the epic branch and fix whatever fails. Depends on T001–T020.
 - [ ] T022 (owner-run) Quickstart §4: the manual menu-bar check, steps 1–9 including R10, and `cargo +1.89 build -p wame` if that toolchain is available. Record the R10 result in `README.md`.
-- [ ] T023 (claude-run) File follow-up beads under the feature epic: an `.app` bundle with `LSUIElement` and a stable FDA grant; a login item; "Sync now" through `launchctl kickstart gui/$UID/dev.wame.sync` when the agent is installed (E1, preferred); and re-indexing the code-search tools after the move.
+- [X] T023 (claude-run) File follow-up beads under the feature epic: an `.app` bundle with `LSUIElement` and a stable FDA grant; a login item; "Sync now" through `launchctl kickstart gui/$UID/dev.wame.sync` when the agent is installed (E1, preferred); and re-indexing the code-search tools after the move.
 
 ---
 
