@@ -1,12 +1,13 @@
 # Supply-chain policy for wame.
 # Bans: research.md R19, constitution II, FR-034.
-# `scripts/gate.sh` runs `cargo deny check bans`.
-# `cargo deny check advisories` and `cargo deny check licenses` use the
-# sections below (cargo-deny 0.22).
+# `scripts/gate.sh` runs `cargo deny check bans licenses`.
+# `cargo deny check advisories` uses the section below (cargo-deny 0.22).
 
 [graph]
 # Check the feature set selected in Cargo.toml (rmcp default-features = false).
 all-features = false
+# macOS only (FR-005, research.md T10).
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin"]
 
 [advisories]
 # Vulnerability advisories always fail this check on cargo-deny 0.22.
