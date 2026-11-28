@@ -36,7 +36,8 @@ fn execute(home: &Path) -> anyhow::Result<()> {
         limits,
         audit,
         config.audit.hash_queries,
-    );
+    )
+    .with_starter_gap_hours(config.stats.starter_gap_hours);
     crate::mcp::serve(server)
 }
 

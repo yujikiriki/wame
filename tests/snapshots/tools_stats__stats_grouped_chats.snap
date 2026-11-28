@@ -1,0 +1,48 @@
+---
+source: tests/tools_stats.rs
+expression: chats
+---
+{
+  "groups": [
+    {
+      "counts": {
+        "in": 3,
+        "out": 0,
+        "total": 3
+      },
+      "key": {
+        "chat": {
+          "id": 3,
+          "name": "Mid"
+        }
+      }
+    },
+    {
+      "counts": {
+        "in": 0,
+        "out": 1,
+        "total": 1
+      },
+      "key": {
+        "chat": {
+          "id": 1,
+          "name": "Zebra"
+        }
+      }
+    },
+    {
+      "counts": {
+        "in": 0,
+        "out": 1,
+        "total": 1
+      },
+      "key": {
+        "chat": {
+          "id": 2,
+          "name": "Alpha"
+        }
+      }
+    }
+  ],
+  "truncated": false
+}
