@@ -1,14 +1,25 @@
-//! `wa-mcp sync` without `--watch`.
+//! `wa-mcp sync`.
 //!
 //! Locate the source, take `index.lock`, snapshot, run the schema guard, decode,
 //! and sync. Incremental when an index exists, its `schema_version` matches, and
 //! `meta.scope` equals the current scope. `--full`, a missing index, a different
 //! schema version, or a missing or different scope is a full rebuild.
+//!
+//! `--watch` repeats that sync in the foreground, sleeping `--every` between runs
+//! (default 15 minutes). A failed run is written to stderr and the loop continues,
+//! including when `index.lock` is already held. SIGINT and SIGTERM let the current
+//! sync finish, then the process exits so the lock is released and an unpublished
+//! `index.db.new` is removed.
+//!
+//! `WA_MCP_WATCH_ITERATIONS`, when set to a positive integer, caps how many runs
+//! `--watch` performs. Tests use it to bound the loop; a normal run leaves it unset.
 
 use std::collections::BTreeMap;
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OpenFlags};
 
@@ -53,7 +64,14 @@ pub fn run(args: Args) -> anyhow::Result<()> {
         Some(_) => anyhow::bail!("HOME is empty"),
         None => anyhow::bail!("HOME is not set"),
     };
-    match execute(&home, &args) {
+    if args.watch {
+        return watch(&home, &args);
+    }
+    report(execute(&home, &args))
+}
+
+fn report(result: Result<Summary, Failure>) -> anyhow::Result<()> {
+    match result {
         Ok(summary) => {
             print_summary(&summary);
             Ok(())
@@ -66,14 +84,127 @@ pub fn run(args: Args) -> anyhow::Result<()> {
     }
 }
 
-fn execute(home: &Path, args: &Args) -> Result<Summary, Failure> {
-    if args.watch {
-        let every = args.every.as_deref().unwrap_or("15m");
-        return Err(fail(
-            1,
-            format!("sync --watch (every {every}) is not implemented"),
-        ));
+const DEFAULT_EVERY: &str = "15m";
+
+static STOP: AtomicBool = AtomicBool::new(false);
+
+fn watch(home: &Path, args: &Args) -> anyhow::Result<()> {
+    let every = parse_every(args.every.as_deref().unwrap_or(DEFAULT_EVERY))?;
+    let limit = iteration_limit()?;
+    arm_stop()?;
+    let mut completed = 0u64;
+    loop {
+        if stop_requested() {
+            return Ok(());
+        }
+        match execute(home, args) {
+            Ok(summary) => print_summary(&summary),
+            Err(failure) => {
+                eprintln!("{}", failure.message);
+                let _ = io::stderr().flush();
+            }
+        }
+        completed = completed.saturating_add(1);
+        if limit.is_some_and(|cap| completed >= cap) || stop_requested() {
+            return Ok(());
+        }
+        if !wait_interval(every) {
+            return Ok(());
+        }
     }
+}
+
+fn parse_every(text: &str) -> anyhow::Result<Duration> {
+    let Some(millis) = interval_millis(text) else {
+        anyhow::bail!(
+            "invalid sync interval {text:?}: expected a positive integer and a unit of ms, s, m, or h, for example 15m or 1h"
+        );
+    };
+    Ok(Duration::from_millis(millis))
+}
+
+/// Milliseconds for a positive integer plus `ms`, `s`, `m`, or `h`.
+fn interval_millis(text: &str) -> Option<u64> {
+    let (digits, factor) = if let Some(rest) = text.strip_suffix("ms") {
+        (rest, 1u128)
+    } else if let Some(rest) = text.strip_suffix('h') {
+        (rest, 3_600_000u128)
+    } else if let Some(rest) = text.strip_suffix('m') {
+        (rest, 60_000u128)
+    } else if let Some(rest) = text.strip_suffix('s') {
+        (rest, 1_000u128)
+    } else {
+        return None;
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let count: u128 = digits.parse().ok()?;
+    let millis = count.checked_mul(factor)?;
+    if millis == 0 || millis > u128::from(u64::MAX) {
+        return None;
+    }
+    u64::try_from(millis).ok()
+}
+
+fn iteration_limit() -> anyhow::Result<Option<u64>> {
+    match std::env::var("WA_MCP_WATCH_ITERATIONS") {
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotUnicode(_)) => {
+            anyhow::bail!("WA_MCP_WATCH_ITERATIONS is not valid Unicode")
+        }
+        Ok(value) if value.is_empty() => Ok(None),
+        Ok(value) => match value.parse::<u64>() {
+            Ok(count) if count > 0 => Ok(Some(count)),
+            _ => anyhow::bail!("WA_MCP_WATCH_ITERATIONS must be a positive integer"),
+        },
+    }
+}
+
+fn arm_stop() -> anyhow::Result<()> {
+    STOP.store(false, Ordering::Relaxed);
+    unsafe extern "C" {
+        fn signal(sig: i32, handler: unsafe extern "C" fn(i32)) -> usize;
+    }
+    const SIGINT: i32 = 2;
+    const SIGTERM: i32 = 15;
+    // `signal` returns `SIG_ERR`, the all-ones function pointer.
+    const SIG_ERR: usize = usize::MAX;
+    // SAFETY: `on_stop` only stores an atomic flag. SIGINT and SIGTERM stay
+    // installed for the rest of this process and replace the default terminate
+    // action so the current sync can finish and drop `index.lock`.
+    let failed =
+        unsafe { signal(SIGINT, on_stop) == SIG_ERR || signal(SIGTERM, on_stop) == SIG_ERR };
+    if failed {
+        anyhow::bail!("could not listen for interrupt signals");
+    }
+    Ok(())
+}
+
+unsafe extern "C" fn on_stop(_sig: i32) {
+    STOP.store(true, Ordering::Relaxed);
+}
+
+fn stop_requested() -> bool {
+    STOP.load(Ordering::Relaxed)
+}
+
+/// Sleeps `total`, waking often enough to notice SIGINT or SIGTERM.
+/// Returns false when a stop was requested.
+fn wait_interval(total: Duration) -> bool {
+    let slice = Duration::from_millis(50);
+    let started = Instant::now();
+    while started.elapsed() < total {
+        if stop_requested() {
+            return false;
+        }
+        let remaining = total.saturating_sub(started.elapsed());
+        thread::sleep(remaining.min(slice));
+    }
+    !stop_requested()
+}
+
+fn execute(home: &Path, args: &Args) -> Result<Summary, Failure> {
     let started = Instant::now();
     let config = load_config(home)?;
     let override_path = config.source.path.as_deref().map(Path::new);
@@ -152,6 +283,7 @@ fn print_summary(summary: &Summary) {
     for warning in &summary.warnings {
         println!("warning: {warning}");
     }
+    let _ = io::stdout().flush();
 }
 
 fn fail(code: i32, message: impl std::fmt::Display) -> Failure {
@@ -350,4 +482,16 @@ fn stored_warnings(path: &Path) -> Result<Vec<String>, Failure> {
         })
         .map_err(|err| fail(1, err))?;
     serde_json::from_str(&json).map_err(|err| fail(1, err))
+}
+
+#[cfg(test)]
+mod interval {
+    use super::{DEFAULT_EVERY, parse_every};
+    use std::time::Duration;
+
+    #[test]
+    fn default_watch_interval_is_fifteen_minutes() {
+        let every = parse_every(DEFAULT_EVERY).expect("default interval");
+        assert_eq!(every, Duration::from_secs(15 * 60));
+    }
 }
