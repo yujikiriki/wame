@@ -46,6 +46,7 @@ outcome:     Option<OutcomeLine>           # None before the first user action
 doctor:      Vec<Check>                    # failures shown under the outcome line; cleared when a new action starts
 next_refresh: Instant
 status_inflight: bool                      # a Status job is running; never start a second one (review of T014)
+refresh_pending: bool                      # a Sync/FullSync/Doctor finished while a Status was in flight; run one more Status when it returns (review of T017)
 ```
 
 ### Transitions
@@ -58,9 +59,10 @@ status_inflight: bool                      # a Status job is running; never star
 | Refresh tick | `running == Some(_)` | skip; `next_refresh = now + 60s` (FR-025) |
 | User: Sync / FullSync / Doctor | `running == None` and the binary is present | `running = Some(job)`, outcome = "Syncing…" or "Running doctor…", doctor cleared, items disabled |
 | User: same | `running == Some(_)` | ignored (the items are disabled anyway) |
-| Job done (Sync/FullSync) | — | `running = None`; outcome from the Outcome (Ok → "Sync finished", Busy → "Sync already running", NotBuilt → "Index not built", Failed → the line); then an immediate `Status` refresh |
+| Job done (Sync/FullSync) | — | `running = None`; outcome from the Outcome (Ok → "Sync finished", Busy → "Sync already running", NotBuilt → "Index not built", Failed → the line, or "wame failed" when wame printed no non-empty error line); then an immediate `Status` refresh. If `status_inflight` is set, that read may predate the sync, so set `refresh_pending` instead and start the refresh when it returns. |
 | Job done (Doctor) | — | `running = None`; outcome = the summary; `doctor` = the failures; refresh |
 | Status done | — | `status_inflight = false`; status = Snapshot, NotBuilt, NotFound, Unexpected or Error(line). `outcome` is untouched (clarify Q2). |
+| Status done | `refresh_pending` and the binary is present | as above, then `refresh_pending = false`, run `Status` and set `status_inflight` (FR-025: one refresh after the action, reading the post-action index) |
 | User: Open data folder | the binary is present | run `ConfigPath` in the background; on Ok, run `open <parent>` (the only non-wame process; it opens Finder and writes nothing) |
 | User: Quit | — | exit the event loop. A running child is not killed (FR-030). |
 
