@@ -163,7 +163,7 @@ Q2).
   - A failure line persists across later refresh ticks until the next user action.
   - Sync and doctor items stay disabled while a job runs.
 
-  In `crates/wame-tray/src/main.rs`, enable and wire the "Sync now" and "Full resync" items to run `Job::Sync` / `Job::FullSync` on a worker thread. Depends on T015 and T016.
+  In `crates/wame-tray/src/main.rs`, enable and wire the "Sync now" and "Full resync" items to run `Job::Sync` / `Job::FullSync` on a worker thread. Depends on T015 (runs in parallel with T016, owner decision 2026-11-28; the epic gate runs T016's guarantee tests after both merge).
 
 ---
 
