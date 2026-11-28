@@ -1,0 +1,21 @@
+{"questions": [
+ {"id": "Q1", "severity": "high", "question": "When doctor runs from the tray and the Full Disk Access check fails, should the System Settings privacy pane still open automatically?", "why": "doctor opens the pane itself today; from a menu-bar app this is a visible side effect the owner didn't directly ask for.", "kind": "choice",
+  "options": [{"key": "A", "text": "Keep it: the CLI opens the pane as it does today, and the tray adds its own advice line"}, {"key": "B", "text": "Suppress it: add a CLI flag (e.g. `doctor --no-open`) that the tray passes; this changes the CLI contract"}, {"key": "C", "text": "Suppress it, and add an 'Open Full Disk Access settings' menu item that runs `open` on the pane URL"}],
+  "recommended": "A", "reasoning": "No contract change. The pane is exactly where the owner needs to go, and the tray's advice line names the right app."},
+ {"id": "Q2", "severity": "high", "question": "Where should the outcome of the last action (sync failed, sync already running, doctor summary) be shown?", "why": "FR-023 and FR-027 put outcomes in the single status line, but the 60-second refresh would overwrite an error the owner hasn't seen yet.", "kind": "choice",
+  "options": [{"key": "A", "text": "Two read-only lines: line 1 always shows the latest index status; line 2 shows the last action's outcome until the next action starts"}, {"key": "B", "text": "One line: the outcome replaces the status until the next refresh, 60 seconds or less"}, {"key": "C", "text": "One line: the outcome stays until the owner opens the menu once"}],
+  "recommended": "A", "reasoning": "A refresh never hides a failure, and status and outcome never compete. The doctor summary and its FAIL lines go under line 2."},
+ {"id": "Q3", "severity": "high", "question": "Should the tray ever start a sync on its own (at launch, or when the index is stale)?", "why": "This sets the scope: periodic syncing is the launch agent's job, and the MCP server already syncs at startup.", "kind": "choice",
+  "options": [{"key": "A", "text": "No: the tray only syncs when the owner clicks; automatic syncing stays with the launch agent"}, {"key": "B", "text": "Yes, once at launch when the index is older than 1 hour"}, {"key": "C", "text": "Yes, on an interval, duplicating the launch agent"}],
+  "recommended": "A", "reasoning": "Avoids lock contention with the agent and the server (R2), and keeps the tray a thin shell."},
+ {"id": "Q4", "severity": "medium", "question": "Should 'Run doctor' stay enabled while a sync is running?", "why": "doctor only reads, but its index check could report a state that is still changing.", "kind": "choice",
+  "options": [{"key": "A", "text": "Disable it during a job, keeping one job at a time (FR-026 as written)"}, {"key": "B", "text": "Allow it alongside a sync"}],
+  "recommended": "A", "reasoning": "One job at a time keeps the state machine and the tests simple."},
+ {"id": "Q5", "severity": "medium", "question": "Should the background status refresh pause while a sync job runs?", "why": "Reading during a full rebuild is safe (the new index is renamed into place), but the counts would flicker.", "kind": "choice",
+  "options": [{"key": "A", "text": "Skip scheduled refreshes while a job runs, and refresh once when it finishes"}, {"key": "B", "text": "Keep refreshing every 60 seconds regardless"}],
+  "recommended": "A", "reasoning": "Matches the 'never overlaps a running sync' edge case and avoids flicker."},
+ {"id": "Q6", "severity": "low", "question": "How should counts be formatted in the status line?", "why": "Readability of large numbers.", "kind": "short", "options": [],
+  "recommended": "thousands separators (1,200)", "reasoning": "Matches acceptance scenario US1-1."},
+ {"id": "Q7", "severity": "low", "question": "What time format should the human `wame status` output use?", "why": "Consistency with the other CLI output.", "kind": "short", "options": [],
+  "recommended": "stored ISO time plus age", "reasoning": "Shows the stored timestamp as is, plus '(12 min ago)'; no time-zone conversion."}
+]}

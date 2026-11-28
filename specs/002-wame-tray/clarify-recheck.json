@@ -1,0 +1,3 @@
+{"questions": [
+ {"id": "R1", "severity": "low", "question": "Should US4-1 name the outcome line rather than 'the menu'?", "why": "Consistency with the Q2 decision.", "kind": "short", "options": [], "recommended": "name the outcome line", "reasoning": "Applied by the orchestrator."}
+]}

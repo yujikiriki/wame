@@ -1,0 +1,8 @@
+{"decisions": [
+ {"id": "E1", "decision": "custom", "source": "fable", "note": "Option A, tightened: a TrayConfig in model.rs (T014) with pinned values; T015 builds only from TrayConfig; T016's scan asserts that set_activation_policy, with_icon_templated and with_autosave_name take TrayConfig values (no literals), and that there is no WindowBuilder or Window::new. Owner-delegated escalation; the owner is away."},
+ {"id": "E2", "decision": "A", "source": "fable", "note": "Owner-delegated escalation; the owner is away."},
+ {"id": "E3", "decision": "A", "source": "orchestrator"},
+ {"id": "E4", "decision": "A", "source": "orchestrator"},
+ {"id": "E5", "decision": "A", "source": "orchestrator"},
+ {"id": "E6", "decision": "A", "source": "orchestrator"}
+]}

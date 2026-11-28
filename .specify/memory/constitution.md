@@ -1,3 +1,13 @@
+<!--
+Sync Impact Report
+- Version change: 1.0.0 -> 1.1.0 (MINOR: materially expanded guidance in Principle V; no principle
+  removed or redefined. Decided as escalation E2 by a Fable subagent on the owner's behalf.)
+- Modified principles: V. Canonical Project Structure (adds the workspace layout and one bounded
+  exception, crates/wame-tray; the core one-package rule is unchanged).
+- Added sections: none. Removed sections: none.
+- Templates: plan/spec/tasks templates read the constitution at runtime; no change needed.
+- Follow-up TODOs: none.
+-->
 # wame Constitution
 
 ## Core Principles
@@ -70,6 +80,17 @@ feature by feature.
   practical.
 - Splitting into multiple crates requires a demonstrated need (compile time, a violated boundary),
   per Principle I.
+- The repository is a Cargo workspace. The root holds the virtual `Cargo.toml`, `Cargo.lock`,
+  `deny.toml` and `scripts/`; the package above lives in `crates/wame/`.
+- The single bounded exception to "one package" is `crates/wame-tray`, a macOS menu-bar shell:
+  - It MUST NOT depend on the `wame` crate.
+  - It MAY only run the `wame` binary through its documented CLI contract: `status --json`,
+    `sync`, `sync --full`, `doctor`, and `config --path`.
+  - It MUST open no network connections and MUST write no files of its own.
+  - Every Principle II guarantee applies to it, and Principle IV's dedicated tests cover it.
+- Demonstrated need for the exception: the GUI dependency tree (`tao`, `objc2`, `muda` via
+  `tray-icon`) and its Rust 1.92 minimum would otherwise be forced on the package that holds the
+  message history (minimum Rust 1.89). Any further split still needs its own demonstrated need.
 
 ## Governance
 
@@ -80,4 +101,4 @@ feature by feature.
 - The plan and analyze steps MUST check every feature against these principles. Any violation
   MUST be justified in the plan's Complexity Tracking table, or the design changed.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-27
+**Version**: 1.1.0 | **Ratified**: 2026-11-27 | **Last Amended**: 2026-11-28

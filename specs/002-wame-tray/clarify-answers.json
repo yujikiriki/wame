@@ -1,0 +1,9 @@
+{"answers": [
+ {"id": "Q1", "answer": "A", "source": "fable", "note": "owner-delegated escalation; the owner is away"},
+ {"id": "Q2", "answer": "A", "source": "fable", "note": "owner-delegated escalation; the owner is away"},
+ {"id": "Q3", "answer": "A", "source": "fable", "note": "owner-delegated escalation; the owner is away"},
+ {"id": "Q4", "answer": "A", "source": "orchestrator"},
+ {"id": "Q5", "answer": "A", "source": "orchestrator"},
+ {"id": "Q6", "answer": "thousands separators (1,200)", "source": "orchestrator"},
+ {"id": "Q7", "answer": "stored ISO time plus age", "source": "orchestrator"}
+], "dropped": []}
