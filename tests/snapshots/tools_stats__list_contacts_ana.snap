@@ -1,0 +1,28 @@
+---
+source: tests/tools_stats.rs
+expression: page
+---
+{
+  "items": [
+    {
+      "chats": [
+        {
+          "id": 3,
+          "name": "Alumni"
+        },
+        {
+          "id": 1,
+          "name": "Book Club"
+        },
+        {
+          "id": 2,
+          "name": "Neighbors"
+        }
+      ],
+      "jid": "ana@s.whatsapp.net",
+      "name": "Ana Gómez",
+      "phone": "3005551212"
+    }
+  ],
+  "truncated": false
+}

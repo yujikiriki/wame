@@ -304,7 +304,9 @@ async fn server_instructions_and_tool_descriptions() {
         [
             "get_chat_messages",
             "get_message_context",
+            "get_stats",
             "list_chats",
+            "list_contacts",
             "search_messages",
         ]
     );

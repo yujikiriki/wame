@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use sha2::Digest;
 use support::fixture::{Options, build};
 use tempfile::TempDir;
+use wa_mcp::index::open_writer;
 
 const QUERY: &str = "mensaje";
 const FRAME_WAIT: Duration = Duration::from_secs(10);
@@ -110,7 +111,9 @@ fn serve_speaks_jsonrpc_for_both_tools_and_audits_from_config() {
         sorted_names([
             "get_chat_messages",
             "get_message_context",
+            "get_stats",
             "list_chats",
+            "list_contacts",
             "search_messages",
         ]),
         "tools/list: {listed}"
@@ -203,6 +206,65 @@ fn serve_speaks_jsonrpc_for_both_tools_and_audits_from_config() {
         Some(u64::try_from(around.len()).unwrap())
     );
     assert!(records[1]["ts"].as_str().is_some_and(|ts| ts.contains('T')));
+}
+
+#[test]
+fn configured_starter_gap_reaches_get_stats() {
+    let home = TempDir::new().expect("home");
+    let dir = wa_mcp::cli::paths::create_app_dir_in(home.path()).expect("app dir");
+    let index = dir.join("index.db");
+    let conn = open_writer(&index).expect("index");
+    conn.execute(
+        "INSERT INTO chat (id, jid, name, kind) VALUES (1, 'ana@s.whatsapp.net', 'Harbor', 'direct')",
+        [],
+    )
+    .expect("chat");
+    let t0 = 1_700_000_000_i64;
+    for (id, ts) in [(1_i64, t0), (2, t0 + 5 * 3600)] {
+        conn.execute(
+            "INSERT INTO message (id, chat_id, ts, sender_jid, outgoing, kind, text, deleted) \
+             VALUES (?1, 1, ?2, NULL, 1, 'text', 'gap body', 0)",
+            (id, ts),
+        )
+        .expect("message");
+    }
+    drop(conn);
+    fs::write(dir.join("config.toml"), "[stats]\nstarter_gap_hours = 4\n").expect("config");
+
+    let mut session = Session::spawn(Home::Dir(home.path().to_path_buf()));
+    let mut frames = Vec::new();
+    session.send(&json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "e2e", "version": "0"}
+        }
+    }));
+    let initialized = session.recv_frame(&mut frames);
+    assert_eq!(initialized["id"], 1, "{initialized}");
+    session.send(&json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+    }));
+    session.send(&json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": "get_stats",
+            "arguments": {"metrics": ["starters"]}
+        }
+    }));
+    let stats = session.recv_frame(&mut frames);
+    assert_eq!(stats["id"], 2, "{stats}");
+    let body = tool_body(&stats);
+    assert_eq!(body["starters"]["mine"], 2, "{body}");
+    assert_eq!(body["starters"]["theirs"], 0, "{body}");
+    let finished = session.finish();
+    assert_eq!(finished.code, Some(0), "stderr:\n{}", finished.stderr);
 }
 
 #[test]
