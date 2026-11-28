@@ -2,15 +2,16 @@
 //!
 //! The event loop owns a [`TrayState`] and applies [`TrayState::start`],
 //! [`TrayState::refresh_tick`], [`TrayState::status_done`],
-//! [`TrayState::sync_now`], [`TrayState::full_resync`], [`TrayState::sync_done`]
+//! [`TrayState::sync_now`], [`TrayState::full_resync`], [`TrayState::sync_done`],
+//! [`TrayState::run_doctor`], [`TrayState::doctor_done`]
 //! and [`TrayState::quit`]. Each takes the loop's clock and returns an [`Effect`]:
 //! jobs for a worker thread, or exit. None of them spawn a process, write a
-//! file, or open a network connection. [`WIRED`] enables Sync now and Full
-//! resync. Doctor and Open data folder stay disabled until T018 and T019.
+//! file, or open a network connection. [`WIRED`] enables Sync now, Full
+//! resync and Run doctor. Open data folder stays disabled until T019.
 //! [`render_with`] takes an explicit [`Wired`]
-//! so the enablement formula can be tested before those tasks land.
+//! so the enablement formula can be tested before that task lands.
 //! A status read sets `status_inflight` so a later tick cannot start a second one.
-//! A sync that finishes during that read sets `refresh_pending`, and the
+//! A sync or doctor run that finishes during that read sets `refresh_pending`, and the
 //! returning status read starts one more.
 
 use std::ffi::OsStr;
@@ -96,7 +97,7 @@ pub struct TrayState {
     pub next_refresh: Instant,
     /// A status read has been started and has not finished.
     pub status_inflight: bool,
-    /// A sync finished while a status read was already in flight. The next
+    /// A sync or doctor run finished while a status read was already in flight. The next
     /// [`Self::status_done`] starts one more status read.
     pub refresh_pending: bool,
 }
@@ -199,13 +200,20 @@ impl TrayState {
     /// no binary was located: the outcome, the doctor lines and the deadline
     /// stay as they were.
     pub fn sync_now(&mut self, now: Instant) -> Effect {
-        self.begin_sync(now, Job::Sync)
+        self.begin_action(now, Job::Sync, "Syncing…")
     }
 
     /// Start a full rebuild. Same rules as [`Self::sync_now`], including the
     /// "Syncing…" outcome line.
     pub fn full_resync(&mut self, now: Instant) -> Effect {
-        self.begin_sync(now, Job::FullSync)
+        self.begin_action(now, Job::FullSync, "Syncing…")
+    }
+
+    /// Start a doctor run. Same busy and missing-binary rules as
+    /// [`Self::sync_now`]. The outcome line becomes "Running doctor…" and
+    /// any doctor lines already on the menu are cleared.
+    pub fn run_doctor(&mut self, now: Instant) -> Effect {
+        self.begin_action(now, Job::Doctor, "Running doctor…")
     }
 
     /// Finish the sync that is running.
@@ -222,6 +230,28 @@ impl TrayState {
         }
         self.running = None;
         self.outcome = Some(sync_outcome_text(outcome));
+        self.refresh_after_action()
+    }
+
+    /// Finish the doctor run that is in progress.
+    ///
+    /// `running` becomes `None`. Parsed check lines become the summary and
+    /// the failed checks (FR-028); the readable-check advice is the detail
+    /// [`parse::parse_doctor`] stored. Any other outcome uses the same
+    /// outcome-line phrases as a finished sync and stores no check lines.
+    /// Then [`Self::refresh_after_action`] starts a status read, or marks one
+    /// pending if a read is already in flight. `next_refresh` is not moved.
+    /// A call while `running` is anything other than [`Job::Doctor`] changes
+    /// nothing.
+    pub fn doctor_done(&mut self, now: Instant, outcome: &Outcome) -> Effect {
+        let _ = now;
+        if !matches!(self.running, Some(Job::Doctor)) {
+            return Effect::Jobs(vec![]);
+        }
+        self.running = None;
+        let (summary, failures) = doctor_report(outcome);
+        self.outcome = Some(summary);
+        self.doctor = failures;
         self.refresh_after_action()
     }
 
@@ -242,13 +272,13 @@ impl TrayState {
         Effect::Jobs(vec![Job::Status])
     }
 
-    fn begin_sync(&mut self, now: Instant, job: Job) -> Effect {
+    fn begin_action(&mut self, now: Instant, job: Job, outcome: &str) -> Effect {
         let _ = now;
         if self.running.is_some() || self.binary.is_none() {
             return Effect::Jobs(vec![]);
         }
         self.running = Some(job);
-        self.outcome = Some("Syncing…".to_string());
+        self.outcome = Some(outcome.to_string());
         self.doctor.clear();
         Effect::Jobs(vec![job])
     }
@@ -265,16 +295,16 @@ pub struct Wired {
     pub open_folder: bool,
 }
 
-/// The flags this task ships. Sync now and Full resync are connected.
-/// Doctor and Open data folder stay disabled until T018 and T019.
+/// The flags this task ships. Sync now, Full resync and Run doctor are
+/// connected. Open data folder stays disabled until T019.
 pub const WIRED: Wired = Wired {
     sync: true,
-    doctor: false,
+    doctor: true,
     open_folder: false,
 };
 
-/// Menu rows for [`WIRED`]. Sync now and Full resync follow the
-/// idle-with-binary rule. Doctor and Open data folder are disabled.
+/// Menu rows for [`WIRED`]. Sync now, Full resync and Run doctor follow the
+/// idle-with-binary rule. Open data folder is disabled.
 /// Quit is enabled.
 pub fn render(state: &TrayState) -> Vec<Line> {
     render_with(state, &WIRED)
@@ -374,6 +404,31 @@ fn sync_outcome_text(outcome: &Outcome) -> String {
         Outcome::Failed { line } if line.is_empty() => "wame failed".to_string(),
         Outcome::Failed { line } => line.clone(),
         Outcome::Unexpected => "Unexpected output from wame".to_string(),
+    }
+}
+
+/// Summary and failure rows for a finished doctor run.
+///
+/// [`Outcome::Ok`] is read by [`parse::parse_doctor`]. When that returns no
+/// checks, the contract treats the run as a failure, so the outcome line is
+/// "wame failed" and there are no rows. Every other variant uses
+/// [`sync_outcome_text`] and stores no checks.
+fn doctor_report(outcome: &Outcome) -> (String, Vec<Check>) {
+    match outcome {
+        Outcome::Ok { stdout } => {
+            let checks = parse::parse_doctor(stdout);
+            if checks.is_empty() {
+                return ("wame failed".to_string(), Vec::new());
+            }
+            let failures: Vec<Check> = checks.into_iter().filter(|check| !check.ok).collect();
+            let summary = if failures.is_empty() {
+                "Doctor: all checks ok".to_string()
+            } else {
+                format!("Doctor: {} check(s) failed", failures.len())
+            };
+            (summary, failures)
+        }
+        other => (sync_outcome_text(other), Vec::new()),
     }
 }
 
@@ -1028,12 +1083,12 @@ mod tests {
     }
 
     #[test]
-    fn shipped_wired_enables_sync_and_disables_doctor_and_open() {
+    fn shipped_wired_enables_sync_and_doctor_and_disables_open() {
         assert_eq!(
             WIRED,
             Wired {
                 sync: true,
-                doctor: false,
+                doctor: true,
                 open_folder: false,
             }
         );
@@ -1060,39 +1115,30 @@ mod tests {
                             state.outcome = outcome.clone();
                             let lines = render(&state);
                             assert_eq!(lines, render_with(&state, &WIRED));
-                            let sync_on = binary.is_some() && running.is_none();
+                            let actions_on = binary.is_some() && running.is_none();
                             let label = format!(
                                 "status={status:?} running={running:?} binary={} inflight={inflight} outcome={outcome:?}",
                                 binary.is_some(),
                             );
-                            assert!(
-                                lines.contains(&item("Sync now", sync_on)),
-                                "Sync now enabled={sync_on} missing ({label})"
-                            );
-                            assert!(
-                                !lines.contains(&item("Sync now", !sync_on)),
-                                "Sync now enabled={} present ({label})",
-                                !sync_on
-                            );
-                            assert!(
-                                lines.contains(&item("Full resync", sync_on)),
-                                "Full resync enabled={sync_on} missing ({label})"
-                            );
-                            assert!(
-                                !lines.contains(&item("Full resync", !sync_on)),
-                                "Full resync enabled={} present ({label})",
-                                !sync_on
-                            );
-                            for action in ["Run doctor", "Open data folder"] {
+                            for action in ["Sync now", "Full resync", "Run doctor"] {
                                 assert!(
-                                    lines.contains(&item(action, false)),
-                                    "{action} enabled under WIRED ({label})"
+                                    lines.contains(&item(action, actions_on)),
+                                    "{action} enabled={actions_on} missing ({label})"
                                 );
                                 assert!(
-                                    !lines.contains(&item(action, true)),
-                                    "{action} enabled under WIRED ({label})"
+                                    !lines.contains(&item(action, !actions_on)),
+                                    "{action} enabled={} present ({label})",
+                                    !actions_on
                                 );
                             }
+                            assert!(
+                                lines.contains(&item("Open data folder", false)),
+                                "Open data folder enabled under WIRED ({label})"
+                            );
+                            assert!(
+                                !lines.contains(&item("Open data folder", true)),
+                                "Open data folder enabled under WIRED ({label})"
+                            );
                             assert_eq!(lines.last(), Some(&item("Quit", true)), "{label}");
                         }
                     }
@@ -1495,5 +1541,590 @@ mod tests {
         assert_eq!(state.outcome.as_deref(), Some("wame failed"));
         assert!(render(&state).contains(&disabled("wame failed")));
         assert!(!render(&state).contains(&disabled("")));
+    }
+
+    #[test]
+    fn shipped_menu_enables_run_doctor_when_idle_with_a_binary() {
+        let now = Instant::now();
+        let mut state = ready(now);
+        let lines = render(&state);
+        assert!(
+            lines.contains(&item("Run doctor", true)),
+            "idle with a binary must enable Run doctor"
+        );
+        assert!(
+            !lines.contains(&item("Run doctor", false)),
+            "idle with a binary must not also show Run doctor disabled"
+        );
+        assert!(lines.contains(&item("Open data folder", false)));
+        assert!(!lines.contains(&item("Open data folder", true)));
+
+        state.running = Some(Job::Sync);
+        let busy = render(&state);
+        assert!(busy.contains(&item("Run doctor", false)));
+        assert!(!busy.contains(&item("Run doctor", true)));
+        assert!(busy.contains(&item("Sync now", false)));
+
+        state.running = None;
+        state.binary = None;
+        let missing = render(&state);
+        assert!(missing.contains(&item("Run doctor", false)));
+        assert!(!missing.contains(&item("Run doctor", true)));
+        assert_eq!(missing.last(), Some(&item("Quit", true)));
+    }
+
+    /// Advice research.md T8 requires on a failed readable check. Written here
+    /// as the expected menu text, not taken from `parse_doctor`.
+    const READABLE_ADVICE: &str = "Grant Full Disk Access to the app that launched \
+wame-tray (System Settings \u{2192} Privacy & Security)";
+
+    const CHECK_NAMES: [&str; 4] = ["database", "readable", "layout", "index"];
+
+    fn summary_for(failures: usize) -> &'static str {
+        match failures {
+            0 => "Doctor: all checks ok",
+            1 => "Doctor: 1 check(s) failed",
+            2 => "Doctor: 2 check(s) failed",
+            3 => "Doctor: 3 check(s) failed",
+            4 => "Doctor: 4 check(s) failed",
+            _ => panic!("failure count {failures} is outside the four checks"),
+        }
+    }
+
+    fn fail_line(name: &str) -> String {
+        let detail = match name {
+            "readable" => READABLE_ADVICE,
+            "database" | "layout" | "index" => "broken",
+            other => panic!("unknown check {other}"),
+        };
+        format!("\u{2717} {name}: {detail}")
+    }
+
+    fn cross_lines(lines: &[Line]) -> Vec<String> {
+        lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Item { text, .. } if text.starts_with('\u{2717}') => Some(text.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn doctor_done_summarises_every_mix_of_the_four_checks() {
+        let now = Instant::now();
+        for mask in 0u32..16 {
+            let failing: Vec<&str> = CHECK_NAMES
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| mask & (1 << index) != 0)
+                .map(|(_, name)| name)
+                .collect();
+            let mut stdout_lines = Vec::new();
+            for name in CHECK_NAMES {
+                if failing.contains(&name) {
+                    stdout_lines.push(format!("{name}: FAIL broken"));
+                } else {
+                    stdout_lines.push(format!("{name}: ok kept"));
+                }
+            }
+            stdout_lines.push("warning: skipped".to_string());
+            stdout_lines.push("other: FAIL nope".to_string());
+            let stdout = stdout_lines.join("\n");
+
+            let mut state = ready(now);
+            state.outcome = Some("Sync finished".to_string());
+            state.doctor = vec![Check {
+                name: "layout".to_string(),
+                ok: false,
+                detail: "old".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            assert_eq!(
+                state.run_doctor(now + Duration::from_secs(2)),
+                Effect::Jobs(vec![Job::Doctor]),
+                "mask {mask}"
+            );
+            assert_eq!(state.running, Some(Job::Doctor), "mask {mask}");
+            assert_eq!(
+                state.outcome.as_deref(),
+                Some("Running doctor\u{2026}"),
+                "mask {mask}"
+            );
+            assert!(
+                state.doctor.is_empty(),
+                "mask {mask} must clear old doctor lines"
+            );
+            assert!(!state.status_inflight, "mask {mask}");
+            assert_eq!(state.next_refresh, deadline, "mask {mask}");
+            assert_eq!(
+                state.status,
+                StatusLine::Snapshot(snapshot(733, 40, 1_200, &[])),
+                "mask {mask}"
+            );
+            let running_menu = render_with(&state, &ALL_ON);
+            assert!(
+                running_menu.contains(&disabled("Running doctor\u{2026}")),
+                "mask {mask}"
+            );
+            assert!(
+                running_menu.contains(&item("Run doctor", false)),
+                "mask {mask}"
+            );
+            assert!(
+                running_menu.contains(&item("Sync now", false)),
+                "mask {mask}"
+            );
+            assert!(
+                running_menu.contains(&item("Full resync", false)),
+                "mask {mask}"
+            );
+            assert!(cross_lines(&running_menu).is_empty(), "mask {mask}");
+
+            let effect = state.doctor_done(now + Duration::from_secs(5), &Outcome::Ok { stdout });
+            assert_eq!(effect, Effect::Jobs(vec![Job::Status]), "mask {mask}");
+            assert_eq!(state.running, None, "mask {mask}");
+            assert!(state.status_inflight, "mask {mask}");
+            assert!(!state.refresh_pending, "mask {mask}");
+            assert_eq!(state.next_refresh, deadline, "mask {mask}");
+            assert_eq!(
+                state.status,
+                StatusLine::Snapshot(snapshot(733, 40, 1_200, &[])),
+                "mask {mask} must not replace the status row"
+            );
+            let summary = summary_for(failing.len());
+            assert_eq!(state.outcome.as_deref(), Some(summary), "mask {mask}");
+            let stored: Vec<&str> = state
+                .doctor
+                .iter()
+                .map(|check| check.name.as_str())
+                .collect();
+            assert_eq!(stored, failing, "mask {mask}");
+            assert!(state.doctor.iter().all(|check| !check.ok), "mask {mask}");
+
+            let shown = render_with(&state, &ALL_ON);
+            assert!(shown.contains(&disabled(summary)), "mask {mask}");
+            assert!(
+                !shown.contains(&disabled("Running doctor\u{2026}")),
+                "mask {mask}"
+            );
+            let expected: Vec<String> = failing.iter().copied().map(fail_line).collect();
+            assert_eq!(cross_lines(&shown), expected, "mask {mask}");
+            let texts: Vec<&str> = shown
+                .iter()
+                .filter_map(|line| match line {
+                    Line::Item { text, .. } => Some(text.as_str()),
+                    Line::Separator => None,
+                })
+                .collect();
+            assert!(
+                !texts.iter().any(|text| text.contains("kept")),
+                "mask {mask}"
+            );
+            assert!(
+                !texts.iter().any(|text| text.contains("skipped")),
+                "mask {mask}"
+            );
+            assert!(
+                !texts.iter().any(|text| text.contains("nope")),
+                "mask {mask}"
+            );
+            assert!(
+                !texts.iter().any(|text| text.contains(": old")),
+                "mask {mask}"
+            );
+            if failing.contains(&"readable") {
+                assert!(
+                    texts.iter().any(|text| text.contains(READABLE_ADVICE)),
+                    "mask {mask}"
+                );
+                assert!(
+                    !texts
+                        .iter()
+                        .any(|text| text.starts_with("\u{2717} readable:")
+                            && text.contains("broken")),
+                    "mask {mask}"
+                );
+            }
+            assert!(shown.contains(&item("Run doctor", true)), "mask {mask}");
+            assert!(shown.contains(&item("Sync now", true)), "mask {mask}");
+
+            let refreshed = state.status_done(now + Duration::from_secs(6), &Outcome::NotBuilt);
+            assert_eq!(refreshed, Effect::Jobs(vec![]), "mask {mask}");
+            assert_eq!(state.outcome.as_deref(), Some(summary), "mask {mask}");
+            assert_eq!(state.status, StatusLine::NotBuilt, "mask {mask}");
+            assert!(!state.status_inflight, "mask {mask}");
+            assert_eq!(state.next_refresh, deadline, "mask {mask}");
+            let after = render_with(&state, &ALL_ON);
+            assert!(after.contains(&disabled(summary)), "mask {mask}");
+            assert_eq!(cross_lines(&after), expected, "mask {mask}");
+        }
+    }
+
+    #[test]
+    fn repeated_fail_lines_each_count_and_keep_stdout_order() {
+        let now = Instant::now();
+        let stdout = "\
+index: FAIL first\n\
+database: ok\n\
+index: FAIL second\n\
+readable: FAIL denied\n";
+        let mut state = ready(now);
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        let effect = state.doctor_done(
+            now,
+            &Outcome::Ok {
+                stdout: stdout.to_string(),
+            },
+        );
+        assert_eq!(effect, Effect::Jobs(vec![Job::Status]));
+        assert_eq!(state.outcome.as_deref(), Some("Doctor: 3 check(s) failed"));
+        assert_eq!(
+            cross_lines(&render_with(&state, &ALL_ON)),
+            vec![
+                "\u{2717} index: first".to_string(),
+                "\u{2717} index: second".to_string(),
+                format!("\u{2717} readable: {READABLE_ADVICE}"),
+            ]
+        );
+        let shown = render_with(&state, &ALL_ON);
+        assert!(
+            !shown
+                .iter()
+                .any(|line| matches!(line, Line::Item { text, .. } if text.contains("denied")))
+        );
+    }
+
+    #[test]
+    fn doctor_lines_clear_when_a_new_action_starts() {
+        let now = Instant::now();
+        let stdout = "index: FAIL stale\nreadable: FAIL Operation not permitted\n";
+        let mut state = ready(now);
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        assert_eq!(
+            state.doctor_done(
+                now,
+                &Outcome::Ok {
+                    stdout: stdout.to_string(),
+                },
+            ),
+            Effect::Jobs(vec![Job::Status])
+        );
+        assert!(state.status_inflight);
+        assert_eq!(
+            state.sync_now(now + Duration::from_secs(1)),
+            Effect::Jobs(vec![Job::Sync])
+        );
+        assert_eq!(state.outcome.as_deref(), Some("Syncing\u{2026}"));
+        assert!(state.doctor.is_empty());
+        let shown = render_with(&state, &ALL_ON);
+        assert!(shown.contains(&disabled("Syncing\u{2026}")));
+        assert!(cross_lines(&shown).is_empty());
+        assert!(!shown.iter().any(|line| {
+            matches!(line, Line::Item { text, .. } if text.contains("check") || text.contains("stale"))
+        }));
+
+        let mut state = ready(now);
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        assert_eq!(
+            state.doctor_done(
+                now,
+                &Outcome::Ok {
+                    stdout: stdout.to_string(),
+                },
+            ),
+            Effect::Jobs(vec![Job::Status])
+        );
+        assert_eq!(
+            state.status_done(now, &Outcome::NotBuilt),
+            Effect::Jobs(vec![])
+        );
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        assert!(state.doctor.is_empty());
+        assert_eq!(state.outcome.as_deref(), Some("Running doctor\u{2026}"));
+        let again = render_with(&state, &ALL_ON);
+        assert!(again.contains(&disabled("Running doctor\u{2026}")));
+        assert!(cross_lines(&again).is_empty());
+        assert!(again.contains(&item("Run doctor", false)));
+        assert!(again.contains(&item("Sync now", false)));
+        assert!(again.contains(&item("Full resync", false)));
+        assert!(again.contains(&item("Open data folder", true)));
+    }
+
+    #[test]
+    fn doctor_lines_persist_across_refresh_ticks_until_the_next_action() {
+        let now = Instant::now();
+        let mut state = ready(now);
+        let deadline = state.next_refresh;
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        assert_eq!(
+            state.doctor_done(
+                now + Duration::from_secs(2),
+                &Outcome::Ok {
+                    stdout: "layout: FAIL mismatch\n".to_string(),
+                },
+            ),
+            Effect::Jobs(vec![Job::Status])
+        );
+        assert_eq!(state.outcome.as_deref(), Some("Doctor: 1 check(s) failed"));
+        assert_eq!(state.next_refresh, deadline);
+
+        let skipped = state.refresh_tick(deadline);
+        assert_eq!(skipped, Effect::Jobs(vec![]));
+        assert_eq!(state.next_refresh, deadline + MINUTE);
+        assert!(state.status_inflight);
+        assert_eq!(state.outcome.as_deref(), Some("Doctor: 1 check(s) failed"));
+
+        assert_eq!(
+            state.status_done(deadline, &Outcome::NotBuilt),
+            Effect::Jobs(vec![])
+        );
+        assert!(render(&state).contains(&disabled("\u{2717} layout: mismatch")));
+        assert!(render(&state).contains(&disabled("Doctor: 1 check(s) failed")));
+
+        let early = state.refresh_tick(deadline + Duration::from_secs(10));
+        assert_eq!(early, Effect::Jobs(vec![]));
+        assert_eq!(state.next_refresh, deadline + MINUTE);
+        assert!(render(&state).contains(&disabled("\u{2717} layout: mismatch")));
+
+        let due = state.refresh_tick(deadline + MINUTE);
+        assert_eq!(due, Effect::Jobs(vec![Job::Status]));
+        assert!(render(&state).contains(&disabled("\u{2717} layout: mismatch")));
+        assert_eq!(
+            state.status_done(deadline + MINUTE, &Outcome::NotBuilt),
+            Effect::Jobs(vec![])
+        );
+        assert_eq!(state.status, StatusLine::NotBuilt);
+        assert!(render(&state).contains(&disabled("Doctor: 1 check(s) failed")));
+        assert!(render(&state).contains(&disabled("\u{2717} layout: mismatch")));
+
+        assert_eq!(
+            state.full_resync(deadline + MINUTE + Duration::from_secs(1)),
+            Effect::Jobs(vec![Job::FullSync])
+        );
+        assert!(state.doctor.is_empty());
+        assert_eq!(state.outcome.as_deref(), Some("Syncing\u{2026}"));
+        let cleared = render_with(&state, &ALL_ON);
+        assert!(cross_lines(&cleared).is_empty());
+        assert!(!cleared.iter().any(|line| {
+            matches!(line, Line::Item { text, .. } if text.contains("mismatch") || text.contains("check(s)"))
+        }));
+    }
+
+    #[test]
+    fn doctor_requests_are_ignored_while_busy_or_without_a_binary() {
+        let now = Instant::now();
+        for running in [
+            Some(Job::Sync),
+            Some(Job::FullSync),
+            Some(Job::Doctor),
+            Some(Job::Status),
+            Some(Job::ConfigPath),
+        ] {
+            let mut state = ready(now);
+            state.running = running;
+            state.outcome = Some("kept".to_string());
+            state.doctor = vec![Check {
+                name: "index".to_string(),
+                ok: false,
+                detail: "stale".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            assert_eq!(state.run_doctor(now), Effect::Jobs(vec![]), "{running:?}");
+            assert_eq!(state.running, running, "{running:?}");
+            assert_eq!(state.outcome.as_deref(), Some("kept"), "{running:?}");
+            assert_eq!(state.doctor.len(), 1, "{running:?}");
+            assert_eq!(state.next_refresh, deadline, "{running:?}");
+            assert!(!state.status_inflight, "{running:?}");
+            assert!(!state.refresh_pending, "{running:?}");
+        }
+
+        let mut missing = TrayState::new(now);
+        missing.next_refresh = now + MINUTE;
+        missing.doctor = vec![Check {
+            name: "index".to_string(),
+            ok: false,
+            detail: "stale".to_string(),
+        }];
+        assert_eq!(missing.run_doctor(now), Effect::Jobs(vec![]));
+        assert_eq!(missing.running, None);
+        assert_eq!(missing.outcome, None);
+        assert_eq!(missing.doctor.len(), 1);
+        assert_eq!(missing.next_refresh, now + MINUTE);
+        assert!(!missing.status_inflight);
+
+        let mut state = ready(now);
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        assert_eq!(state.sync_now(now), Effect::Jobs(vec![]));
+        assert_eq!(state.full_resync(now), Effect::Jobs(vec![]));
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![]));
+        assert_eq!(state.running, Some(Job::Doctor));
+        assert_eq!(state.outcome.as_deref(), Some("Running doctor\u{2026}"));
+        assert!(state.doctor.is_empty());
+    }
+
+    #[test]
+    fn doctor_done_defers_refresh_while_status_is_in_flight() {
+        let now = Instant::now();
+        let mut state = ready(now);
+        let deadline = state.next_refresh;
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        state.status_inflight = true;
+        let effect = state.doctor_done(
+            now,
+            &Outcome::Ok {
+                stdout: "database: ok\n".to_string(),
+            },
+        );
+        assert_eq!(effect, Effect::Jobs(vec![]));
+        assert!(state.refresh_pending);
+        assert!(state.status_inflight);
+        assert_eq!(state.running, None);
+        assert_eq!(state.outcome.as_deref(), Some("Doctor: all checks ok"));
+        assert!(state.doctor.is_empty());
+        assert_eq!(state.next_refresh, deadline);
+
+        let follow = state.status_done(now, &Outcome::NotBuilt);
+        assert_eq!(follow, Effect::Jobs(vec![Job::Status]));
+        assert!(!state.refresh_pending);
+        assert!(state.status_inflight);
+        assert_eq!(state.outcome.as_deref(), Some("Doctor: all checks ok"));
+        assert_eq!(state.next_refresh, deadline);
+
+        let mut state = ready(now);
+        let deadline = state.next_refresh;
+        assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
+        state.binary = None;
+        let effect = state.doctor_done(
+            now,
+            &Outcome::Ok {
+                stdout: "database: ok\nindex: FAIL stale\n".to_string(),
+            },
+        );
+        assert_eq!(effect, Effect::Jobs(vec![]));
+        assert!(!state.refresh_pending);
+        assert!(!state.status_inflight);
+        assert_eq!(state.running, None);
+        assert_eq!(state.outcome.as_deref(), Some("Doctor: 1 check(s) failed"));
+        assert_eq!(state.next_refresh, deadline);
+        assert_eq!(state.doctor.len(), 1);
+        assert_eq!(state.doctor[0].name, "index");
+        assert_eq!(state.doctor[0].detail, "stale");
+        assert!(!state.doctor[0].ok);
+    }
+
+    #[test]
+    fn doctor_done_is_a_no_op_unless_doctor_is_running() {
+        let now = Instant::now();
+        for running in [
+            None,
+            Some(Job::Status),
+            Some(Job::Sync),
+            Some(Job::FullSync),
+            Some(Job::ConfigPath),
+        ] {
+            let mut state = ready(now);
+            state.running = running;
+            state.outcome = Some("kept".to_string());
+            state.doctor = vec![Check {
+                name: "index".to_string(),
+                ok: false,
+                detail: "empty".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            let effect = state.doctor_done(
+                now,
+                &Outcome::Ok {
+                    stdout: "database: FAIL boom\n".to_string(),
+                },
+            );
+            assert_eq!(effect, Effect::Jobs(vec![]), "{running:?}");
+            assert_eq!(state.running, running, "{running:?}");
+            assert_eq!(state.outcome.as_deref(), Some("kept"), "{running:?}");
+            assert_eq!(state.doctor.len(), 1, "{running:?}");
+            assert_eq!(state.doctor[0].detail, "empty", "{running:?}");
+            assert!(!state.status_inflight, "{running:?}");
+            assert!(!state.refresh_pending, "{running:?}");
+            assert_eq!(state.next_refresh, deadline, "{running:?}");
+        }
+    }
+
+    #[test]
+    fn doctor_done_maps_non_ok_outcomes_without_check_lines() {
+        let now = Instant::now();
+        let long = "n".repeat(81);
+        let rows = vec![
+            (Outcome::Busy, "Sync already running"),
+            (Outcome::NotBuilt, "Index not built"),
+            (Outcome::NotFound, "wame not found"),
+            (
+                Outcome::Failed {
+                    line: "disk full".to_string(),
+                },
+                "disk full",
+            ),
+            (
+                Outcome::Failed {
+                    line: String::new(),
+                },
+                "wame failed",
+            ),
+            (
+                Outcome::Failed {
+                    line: "error: still has the prefix".to_string(),
+                },
+                "error: still has the prefix",
+            ),
+            (Outcome::Unexpected, "Unexpected output from wame"),
+            (Outcome::Failed { line: long.clone() }, long.as_str()),
+            (
+                Outcome::Ok {
+                    stdout: String::new(),
+                },
+                "wame failed",
+            ),
+            (
+                Outcome::Ok {
+                    stdout: "warning: nope\n".to_string(),
+                },
+                "wame failed",
+            ),
+            (
+                Outcome::Ok {
+                    stdout: "database: FAILING\n".to_string(),
+                },
+                "wame failed",
+            ),
+        ];
+        for (outcome, phrase) in &rows {
+            let mut state = ready(now);
+            state.doctor = vec![Check {
+                name: "index".to_string(),
+                ok: false,
+                detail: "old".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            assert_eq!(
+                state.run_doctor(now),
+                Effect::Jobs(vec![Job::Doctor]),
+                "{phrase}"
+            );
+            assert!(state.doctor.is_empty(), "{phrase}");
+            let effect = state.doctor_done(now + Duration::from_secs(1), outcome);
+            assert_eq!(effect, Effect::Jobs(vec![Job::Status]), "{phrase}");
+            assert_eq!(state.outcome.as_deref(), Some(*phrase), "{phrase}");
+            assert!(state.doctor.is_empty(), "{phrase}");
+            assert_eq!(state.running, None, "{phrase}");
+            assert!(state.status_inflight, "{phrase}");
+            assert_eq!(state.next_refresh, deadline, "{phrase}");
+            assert_eq!(
+                state.status,
+                StatusLine::Snapshot(snapshot(733, 40, 1_200, &[])),
+                "{phrase}"
+            );
+            let shown = render_with(&state, &ALL_ON);
+            assert!(shown.contains(&disabled(phrase)), "{phrase}");
+            assert!(cross_lines(&shown).is_empty(), "{phrase}");
+        }
     }
 }
