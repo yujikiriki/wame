@@ -158,7 +158,7 @@ no trace of the excluded chat or the contact's direct chat; purge removes stored
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T044 Exclusion across every surface in `tests/privacy_tools.rs`: with one excluded chat and one excluded contact, call all seven tools and `chats`/`search` and assert no trace (SC-005); extend `tests/e2e_serve.rs` to assert `tools/list` returns exactly the seven tools and one audit line per call. Depends on T035, T038, T041
+- [X] T044 Exclusion across every surface in `tests/privacy_tools.rs`: with one excluded chat and one excluded contact, call all seven tools and `chats`/`search` and assert no trace (SC-005); extend `tests/e2e_serve.rs` to assert `tools/list` returns exactly the seven tools and one audit line per call. Depends on T035, T038, T041
 - [X] T045 [P] Benchmarks in `benches/search.rs` (SC-001: p95 < 200 ms on a 1M-message fixture) and `benches/sync.rs` (SC-002 full < 5 min, SC-003 incremental after 1,000 new < 5 s); record results in `specs/001-whatsapp-mcp-server/measurements.md` on the developer's Apple Silicon Mac; any optimisation needs these numbers first (constitution I). Depends on T021, T039
 - [X] T046 [P] Write `README.md`: what the tool does, Full Disk Access steps, `install`, scope config, privacy notice, FileVault recommendation, purge
 - [ ] T047 Run quickstart.md §1–§6 on the epic branch and fix what fails. Depends on T044, T045
