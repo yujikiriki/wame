@@ -110,7 +110,7 @@ FR-032).
     - Unit tests for each job's argv, exactly as listed in `contracts/tray-cli.md`, and that the set of all `Job::args` equals exactly those five argvs (the no-message-text guarantee: no `chats` or `search`).
     - New `crates/wame-tray/tests/runner_fake.rs`, which writes fake `wame` shell scripts into a `tempfile` dir. Cover: status JSON ok; busy (stderr `error: another sync is running`, exit 1); not built; generic failure with multi-line stderr; exit 0 with garbage output for Status (giving Unexpected); a missing binary (NotFound); and a fake that records its argv to a file inside the temp dir, to prove the exact arguments (SC-005, FR-021, FR-027).
   - Depends on T011.
-- [ ] T014 [US1] Implement `crates/wame-tray/src/model.rs`:
+- [X] T014 [US1] Implement `crates/wame-tray/src/model.rs`:
   - data-model.md `TrayState` (`binary`, `status`, `running`, `outcome`, `doctor`, `next_refresh`), with only these transitions from the data-model.md table, as pure methods that take `now: Instant` and return the jobs to start: Start, refresh tick, Status done and Quit. The Sync, Doctor and ConfigPath transitions belong to T017–T019.
   - `render(&TrayState) -> Vec<Line>` per data-model.md "Menu rendering". Every line appears, and until T017–T019 land the action items render disabled.
   - data-model.md `TrayConfig`, with its values pinned by unit tests (E1).
