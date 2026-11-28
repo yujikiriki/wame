@@ -6,6 +6,7 @@ to stderr. `--json` output uses the same shapes as [mcp-tools.md](mcp-tools.md).
 ```
 wame doctor
 wame sync [--full] [--watch [--every <dur>]]      # dur: e.g. 15m (default), 1h
+wame status [--json]
 wame serve
 wame install [--claude-desktop] [--claude-code] [--launch-agent] [--yes]
 wame chats [--query Q] [--json]
@@ -35,6 +36,48 @@ Exit codes (FR-014): 0 success · 2 access denied · 3 schema mismatch · 4 snap
 after 3 attempts · 1 other (including "another sync is running"). Prints a summary: chats,
 messages added/updated/removed, warnings, duration. `--watch` loops in the foreground, sleeping
 `--every` between runs, and keeps going after a failed run.
+
+## `status`
+
+Reads the index read-only. It never takes the sync lock, never syncs, and writes nothing.
+
+Human output (stdout, exit 0):
+
+```
+last sync: 2026-11-28T14:02:11Z (12 min ago)
+newest message: 2026-11-28T13:58:40Z
+oldest message: 2019-03-02T09:11:05Z
+chats: 40
+messages: 1200
+warning: <stored warning text>          # one line per stored warning, omitted when none
+```
+
+- Times are printed exactly as stored (`SyncStatus` timestamp strings).
+- The age uses the same buckets as the tray: just now, N min, N h, N d ago. It comes from
+  `index_age_seconds`.
+- A missing newest or oldest time prints `-`.
+
+`--json` (stdout, exit 0) is one line holding exactly one JSON object: the serde serialisation of
+`mcp::types::SyncStatus`, the same object `get_sync_status` returns in `structuredContent`
+([mcp-tools.md](mcp-tools.md)), with no runtime warnings merged in.
+
+```json
+{"last_sync_at":"2026-11-28T14:02:11Z","newest_message_at":"…","oldest_message_at":"…","chats":40,"messages":1200,"index_age_seconds":733,"warnings":[]}
+```
+
+An insta snapshot test pins the key set and the key order. The test redacts the volatile values.
+
+Errors go to stderr and exit 1, for both forms. stderr is the message text below. These are the
+same constants the MCP tool uses (`src/mcp/server.rs`). Tests assert them verbatim.
+
+| Condition | stderr |
+|---|---|
+| `index.db` is missing or zero-length, or `meta.last_sync_unix` is absent | `The index has not been built yet. Run: wame sync` |
+| older schema version | `The index format is older than this version. Run: wame sync --full` (`OLD_INDEX`) |
+| unreadable | `The index could not be read. Run: wame sync` (`READ_FAILED`) |
+| bad stored message time | `A stored message time could not be formatted. Run: wame sync --full` (`BAD_TIME`) |
+| bad stored sync time | `The stored sync time is not usable. Run: wame sync --full` (`BAD_SYNC_TIME`) |
+| bad stored warnings | `The stored warnings are not usable. Run: wame sync --full` (`BAD_WARNINGS`) |
 
 ## `serve`
 
