@@ -58,8 +58,10 @@ cargo build --release -p wame -p wame-tray
 5. "Run doctor" shows the summary, and FAIL lines if there are any.
 6. "Open data folder" opens `~/Library/Application Support/wame` in Finder.
 7. Quit the app, start it again, and check the icon keeps its position.
-8. `WAME_BIN=/nonexistent ./target/release/wame-tray` with `wame` hidden from PATH shows
-   "wame not found — set WAME_BIN".
+8. Copy the tray alone to a scratch dir, so no `wame` sits next to it (FR-022 tries
+   `WAME_BIN`, then the sibling `wame`, then `PATH`): `D=$(mktemp -d); cp target/release/wame-tray "$D/"`.
+   Then `WAME_BIN=/nonexistent PATH=/usr/bin:/bin "$D/wame-tray"` shows
+   "wame not found — set WAME_BIN". Quit it, then `rm -r "$D"`.
 9. R10: start it with `nohup ./target/release/wame-tray >/dev/null 2>&1 &`, close the terminal, and
    check the tray stays alive and "Sync now" still reads WhatsApp's database. Record the result in the
    README.
