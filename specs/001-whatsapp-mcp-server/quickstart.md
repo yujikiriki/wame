@@ -28,14 +28,37 @@ full sync, and checks: every in-scope chat and message indexed; source and WAL h
 (SC-004); a fixture missing a required column fails with exit code 3 and the old index intact; a
 fixture missing optional columns indexes with warnings.
 
-Manual run against a fixture:
+Manual run against a fixture. `wa-mcp` reads `$HOME`, so give it a temporary home and a
+`config.toml` whose `source.path` is the fixture database. Set `RUSTUP_HOME` and
+`CARGO_HOME` from the real home before overriding `HOME`: `cargo` is a rustup proxy
+and does not find a toolchain when those directories move with `HOME`.
+
+`make_fixture` writes `group.net.whatsapp.WhatsApp.shared.plist` beside the database.
+Sync reads it from
+`$HOME/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Preferences/`.
+Copy it there; otherwise sync warns `preferences plist missing`. The fixture includes
+one unknown message type, so sync also warns `unknown message type code 99 (1 message)`.
 
 ```bash
-WA_FIXTURE=$(cargo run --example make_fixture -- --messages 1000 --out /tmp/wa-fixture)
-cargo run -- sync      # with source.path pointing at $WA_FIXTURE in a test config
-cargo run -- chats
-cargo run -- search reunion        # also matches "reunión"
+T=$(mktemp -d)
+mkdir -p "$T/home/Library/Application Support/wa-mcp" \
+  "$T/home/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Preferences" \
+  "$T/fixture"
+WA_FIXTURE=$(cargo run --example make_fixture -- --messages 1000 --out "$T/fixture")
+printf '[source]\npath = "%s"\n' "$WA_FIXTURE" \
+  > "$T/home/Library/Application Support/wa-mcp/config.toml"
+cp "$T/fixture/group.net.whatsapp.WhatsApp.shared.plist" \
+  "$T/home/Library/Group Containers/group.net.whatsapp.WhatsApp.shared/Library/Preferences/group.net.whatsapp.WhatsApp.shared.plist"
+rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" HOME="$T/home" cargo run -- sync
+RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" HOME="$T/home" cargo run -- chats
+RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" HOME="$T/home" cargo run -- search reunion
 ```
+
+Expected: `sync` exits 0 with `chats: 4` and `messages added: 1000`. `chats` lists
+Ana Pérez, Familia, and Difusión; the archived chat is omitted. `search reunion`
+prints a snippet containing `[reunión]`.
 
 ## 3. MCP over stdio (Stories 2, 3, 5)
 
@@ -59,9 +82,14 @@ for everyone and deletes for me; incremental sync equals full rebuild over the s
 ## 6. Performance (SC-001..003, developer's Apple Silicon Mac)
 
 ```bash
-cargo bench --bench search   # 1M-message fixture; p95 < 200 ms
-cargo bench --bench sync     # full < 5 min; incremental after 1,000 new < 5 s
+cargo bench --bench search   # 1M-message fixture; SC-001, see measurements.md
+cargo bench --bench sync     # full < 5 min (SC-002); incremental after 1,000 new < 5 s (SC-003)
 ```
+
+SC-002 and SC-003 pass when the sync bench prints `met=yes`. SC-001's pooled p95 on
+this fixture stays above 200 ms because the token `mensaje` is in every row; the
+owner accepted that limit (see [measurements.md](measurements.md)). Rare queries stay
+under 200 ms. `Gnuplot not found, using plotters backend` is not a failure.
 
 ## 7. Claude end to end (SC-007, SC-008) — owner
 
