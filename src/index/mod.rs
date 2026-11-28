@@ -63,10 +63,22 @@ impl From<std::io::Error> for OpenError {
     }
 }
 
-/// Open an existing index for reading. Does not create the file.
+/// Open an existing index for reading. Does not create the database file.
+///
+/// Does not run `PRAGMA journal_mode`. That pragma writes. [`open_writer`]
+/// and sync already persist `journal_mode=WAL`, so a later `PRAGMA
+/// journal_mode` on this connection still reports `wal`. This connection
+/// sets the per-connection pragmas `synchronous=NORMAL` and
+/// `foreign_keys=ON`, then checks `schema_version`.
+///
+/// SQLite creates `-wal` and `-shm` while opening a WAL database whose
+/// sidecars were absent (sync checkpoints and removes them). Those files
+/// are restricted to owner read/write (`0600`), the same mode as the
+/// database file. The database bytes are left unchanged.
 pub fn open_read_only(path: &Path) -> Result<Connection, OpenError> {
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    apply_pragmas(&conn)?;
+    restrict_owner_read_write(path)?;
+    apply_read_pragmas(&conn)?;
     check_schema_version(&conn)?;
     Ok(conn)
 }
@@ -86,6 +98,10 @@ pub fn open_writer(path: &Path) -> Result<Connection, OpenError> {
 
 fn apply_pragmas(conn: &Connection) -> rusqlite::Result<()> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
+    apply_read_pragmas(conn)
+}
+
+fn apply_read_pragmas(conn: &Connection) -> rusqlite::Result<()> {
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
     Ok(())
