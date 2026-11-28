@@ -3,13 +3,14 @@
 //! The event loop owns a [`TrayState`] and applies [`TrayState::start`],
 //! [`TrayState::refresh_tick`], [`TrayState::status_done`],
 //! [`TrayState::sync_now`], [`TrayState::full_resync`], [`TrayState::sync_done`],
-//! [`TrayState::run_doctor`], [`TrayState::doctor_done`]
+//! [`TrayState::run_doctor`], [`TrayState::doctor_done`],
+//! [`TrayState::open_data_folder`], [`TrayState::config_path_done`]
 //! and [`TrayState::quit`]. Each takes the loop's clock and returns an [`Effect`]:
 //! jobs for a worker thread, or exit. None of them spawn a process, write a
 //! file, or open a network connection. [`WIRED`] enables Sync now, Full
-//! resync and Run doctor. Open data folder stays disabled until T019.
+//! resync, Run doctor and Open data folder.
 //! [`render_with`] takes an explicit [`Wired`]
-//! so the enablement formula can be tested before that task lands.
+//! so the enablement formula can be tested with other flag combinations.
 //! A status read sets `status_inflight` so a later tick cannot start a second one.
 //! A sync or doctor run that finishes during that read sets `refresh_pending`, and the
 //! returning status read starts one more.
@@ -255,6 +256,39 @@ impl TrayState {
         self.refresh_after_action()
     }
 
+    /// Start `wame config --path` when a binary is present.
+    ///
+    /// A sync or doctor may already be running. This does not read or set
+    /// `running`, and it leaves `outcome` and `doctor` as they are, so Sync
+    /// and Doctor stay available and an in-flight line stays on the menu.
+    /// `next_refresh` is not moved, and no status read is started.
+    pub fn open_data_folder(&mut self, now: Instant) -> Effect {
+        let _ = now;
+        if self.binary.is_none() {
+            return Effect::Jobs(vec![]);
+        }
+        Effect::Jobs(vec![Job::ConfigPath])
+    }
+
+    /// Apply a finished `config --path`.
+    ///
+    /// `running` is left as it was. An Ok result that has a parent directory
+    /// does not change `outcome`; the event loop opens that directory. An Ok
+    /// result with no parent sets "wame failed". Any other result uses the
+    /// same outcome-line phrases as a finished sync. The phrase is stored
+    /// only when nothing is running. While a sync or doctor is running, the
+    /// phrase is dropped so that job's own line stays. No status read is
+    /// started, and `next_refresh` is not moved.
+    pub fn config_path_done(&mut self, now: Instant, outcome: &Outcome) -> Effect {
+        let _ = now;
+        if self.running.is_none()
+            && let Some(phrase) = config_path_phrase(outcome)
+        {
+            self.outcome = Some(phrase);
+        }
+        Effect::Jobs(vec![])
+    }
+
     /// Start one status read after a user action, or remember to start it
     /// when the read already in flight returns.
     ///
@@ -287,7 +321,7 @@ impl TrayState {
 /// Which action rows a later task has connected to a worker.
 ///
 /// T017 sets [`Wired::sync`] (Sync now and Full resync), T018 sets
-/// [`Wired::doctor`], and T019 sets [`Wired::open_folder`].
+/// [`Wired::doctor`], and [`Wired::open_folder`] is set.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wired {
     pub sync: bool,
@@ -295,17 +329,17 @@ pub struct Wired {
     pub open_folder: bool,
 }
 
-/// The flags this task ships. Sync now, Full resync and Run doctor are
-/// connected. Open data folder stays disabled until T019.
+/// The flags this task ships. Sync now, Full resync, Run doctor and Open
+/// data folder are connected.
 pub const WIRED: Wired = Wired {
     sync: true,
     doctor: true,
-    open_folder: false,
+    open_folder: true,
 };
 
 /// Menu rows for [`WIRED`]. Sync now, Full resync and Run doctor follow the
-/// idle-with-binary rule. Open data folder is disabled.
-/// Quit is enabled.
+/// idle-with-binary rule. Open data folder is enabled when a binary is
+/// present. Quit is enabled.
 pub fn render(state: &TrayState) -> Vec<Line> {
     render_with(state, &WIRED)
 }
@@ -429,6 +463,38 @@ fn doctor_report(outcome: &Outcome) -> (String, Vec<Check>) {
             (summary, failures)
         }
         other => (sync_outcome_text(other), Vec::new()),
+    }
+}
+
+/// Parent directory of an Ok `wame config --path` line (FR-029).
+///
+/// A trailing newline is dropped. Empty output, a path with no parent, and
+/// every non-Ok outcome yield `None`.
+pub fn config_path_parent(outcome: &Outcome) -> Option<PathBuf> {
+    let Outcome::Ok { stdout } = outcome else {
+        return None;
+    };
+    let line = stdout.trim_end_matches(['\r', '\n']);
+    let line = line.lines().next().unwrap_or("");
+    if line.is_empty() {
+        return None;
+    }
+    let parent = Path::new(line).parent()?;
+    if parent.as_os_str().is_empty() {
+        return None;
+    }
+    Some(parent.to_path_buf())
+}
+
+/// Outcome-line text after `config --path`, when the tray is idle.
+///
+/// `None` means the line stays as it was: an Ok path has a parent, and the
+/// event loop opens that directory instead of printing a phrase.
+fn config_path_phrase(outcome: &Outcome) -> Option<String> {
+    match outcome {
+        Outcome::Ok { .. } if config_path_parent(outcome).is_some() => None,
+        Outcome::Ok { .. } => Some("wame failed".to_string()),
+        other => Some(sync_outcome_text(other)),
     }
 }
 
@@ -1083,13 +1149,13 @@ mod tests {
     }
 
     #[test]
-    fn shipped_wired_enables_sync_and_doctor_and_disables_open() {
+    fn shipped_wired_enables_sync_doctor_and_open_when_a_binary_is_present() {
         assert_eq!(
             WIRED,
             Wired {
                 sync: true,
                 doctor: true,
-                open_folder: false,
+                open_folder: true,
             }
         );
         let now = Instant::now();
@@ -1131,13 +1197,15 @@ mod tests {
                                     !actions_on
                                 );
                             }
+                            let open_on = binary.is_some();
                             assert!(
-                                lines.contains(&item("Open data folder", false)),
-                                "Open data folder enabled under WIRED ({label})"
+                                lines.contains(&item("Open data folder", open_on)),
+                                "Open data folder enabled={open_on} missing ({label})"
                             );
                             assert!(
-                                !lines.contains(&item("Open data folder", true)),
-                                "Open data folder enabled under WIRED ({label})"
+                                !lines.contains(&item("Open data folder", !open_on)),
+                                "Open data folder enabled={} present ({label})",
+                                !open_on
                             );
                             assert_eq!(lines.last(), Some(&item("Quit", true)), "{label}");
                         }
@@ -1556,20 +1624,24 @@ mod tests {
             !lines.contains(&item("Run doctor", false)),
             "idle with a binary must not also show Run doctor disabled"
         );
-        assert!(lines.contains(&item("Open data folder", false)));
-        assert!(!lines.contains(&item("Open data folder", true)));
+        assert!(lines.contains(&item("Open data folder", true)));
+        assert!(!lines.contains(&item("Open data folder", false)));
 
         state.running = Some(Job::Sync);
         let busy = render(&state);
         assert!(busy.contains(&item("Run doctor", false)));
         assert!(!busy.contains(&item("Run doctor", true)));
         assert!(busy.contains(&item("Sync now", false)));
+        assert!(busy.contains(&item("Open data folder", true)));
+        assert!(!busy.contains(&item("Open data folder", false)));
 
         state.running = None;
         state.binary = None;
         let missing = render(&state);
         assert!(missing.contains(&item("Run doctor", false)));
         assert!(!missing.contains(&item("Run doctor", true)));
+        assert!(missing.contains(&item("Open data folder", false)));
+        assert!(!missing.contains(&item("Open data folder", true)));
         assert_eq!(missing.last(), Some(&item("Quit", true)));
     }
 
@@ -2125,6 +2197,308 @@ readable: FAIL denied\n";
             let shown = render_with(&state, &ALL_ON);
             assert!(shown.contains(&disabled(phrase)), "{phrase}");
             assert!(cross_lines(&shown).is_empty(), "{phrase}");
+        }
+    }
+
+    #[test]
+    fn ok_config_path_maps_to_the_parent_directory() {
+        let cases = [
+            (
+                "/Users/ada/Library/Application Support/wame/config.toml",
+                "/Users/ada/Library/Application Support/wame",
+            ),
+            ("/var/wame/config.toml", "/var/wame"),
+            ("/config.toml", "/"),
+        ];
+        for (path, parent) in cases {
+            let plain = Outcome::Ok {
+                stdout: path.to_string(),
+            };
+            assert_eq!(
+                super::config_path_parent(&plain).as_deref(),
+                Some(Path::new(parent)),
+                "{path}"
+            );
+            let trailed = Outcome::Ok {
+                stdout: format!("{path}\n"),
+            };
+            assert_eq!(
+                super::config_path_parent(&trailed).as_deref(),
+                Some(Path::new(parent)),
+                "trailing newline {path}"
+            );
+        }
+
+        for stdout in ["", "\n", "\r\n"] {
+            let outcome = Outcome::Ok {
+                stdout: stdout.to_string(),
+            };
+            assert_eq!(
+                super::config_path_parent(&outcome),
+                None,
+                "empty output {stdout:?}"
+            );
+        }
+
+        let not_ok = [
+            Outcome::Busy,
+            Outcome::NotBuilt,
+            Outcome::NotFound,
+            Outcome::Unexpected,
+            Outcome::Failed {
+                line: "/var/wame/config.toml".to_string(),
+            },
+        ];
+        for outcome in not_ok {
+            assert_eq!(super::config_path_parent(&outcome), None, "{outcome:?}");
+        }
+
+        // A trailing newline after a directory slash must be dropped before
+        // the parent is taken. Leaving it on makes the last component the
+        // newline and the parent `/var/wame`.
+        let slashed = Outcome::Ok {
+            stdout: "/var/wame/\n".to_string(),
+        };
+        assert_eq!(
+            super::config_path_parent(&slashed).as_deref(),
+            Some(Path::new("/var"))
+        );
+    }
+
+    #[test]
+    fn quit_while_busy_yields_exit_and_records_no_kill() {
+        let now = Instant::now();
+        let mut recorded = Vec::new();
+        for job in [
+            Job::Status,
+            Job::Sync,
+            Job::FullSync,
+            Job::Doctor,
+            Job::ConfigPath,
+        ] {
+            let mut state = ready(now);
+            state.running = Some(job);
+            state.outcome = Some("Syncing…".to_string());
+            state.doctor = vec![Check {
+                name: "index".to_string(),
+                ok: false,
+                detail: "stale".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            let effect = state.quit(now + Duration::from_secs(3));
+            match &effect {
+                Effect::Exit => recorded.push("exit".to_string()),
+                Effect::Jobs(jobs) => {
+                    for started in jobs {
+                        recorded.push(format!("job:{started:?}"));
+                    }
+                }
+            }
+            assert_eq!(effect, Effect::Exit, "{job:?}");
+            assert_eq!(state.running, Some(job), "{job:?}");
+            assert_eq!(state.outcome.as_deref(), Some("Syncing…"), "{job:?}");
+            assert_eq!(state.doctor.len(), 1, "{job:?}");
+            assert_eq!(state.next_refresh, deadline, "{job:?}");
+            assert!(!state.status_inflight, "{job:?}");
+            assert!(!state.refresh_pending, "{job:?}");
+        }
+        assert!(
+            recorded.iter().all(|entry| entry == "exit"),
+            "quit recorded something other than exit: {recorded:?}"
+        );
+        assert!(
+            recorded.iter().all(|entry| !entry.contains("kill")),
+            "quit recorded a kill: {recorded:?}"
+        );
+    }
+
+    #[test]
+    fn open_data_folder_starts_config_path_when_idle_with_a_binary() {
+        let now = Instant::now();
+        let mut state = ready(now);
+        state.doctor = vec![Check {
+            name: "index".to_string(),
+            ok: false,
+            detail: "stale".to_string(),
+        }];
+        state.outcome = Some("Sync finished".to_string());
+        let deadline = state.next_refresh;
+        let effect = state.open_data_folder(now + Duration::from_secs(2));
+        assert_eq!(effect, Effect::Jobs(vec![Job::ConfigPath]));
+        assert_eq!(state.running, None);
+        assert_eq!(state.doctor.len(), 1);
+        assert_eq!(state.doctor[0].detail, "stale");
+        assert_eq!(state.outcome.as_deref(), Some("Sync finished"));
+        assert_eq!(state.next_refresh, deadline);
+        assert!(!state.status_inflight);
+        assert!(!state.refresh_pending);
+        assert_eq!(
+            state.status,
+            StatusLine::Snapshot(snapshot(733, 40, 1_200, &[]))
+        );
+        let shown = render_with(&state, &ALL_ON);
+        assert!(shown.contains(&item("Open data folder", true)));
+        assert!(shown.contains(&item("Sync now", true)));
+        assert!(shown.contains(&item("Full resync", true)));
+        assert!(shown.contains(&item("Run doctor", true)));
+        assert!(shown.contains(&disabled("Sync finished")));
+    }
+
+    #[test]
+    fn open_data_folder_runs_beside_a_sync_and_needs_a_binary() {
+        let now = Instant::now();
+        for running in [Some(Job::Sync), Some(Job::FullSync), Some(Job::Doctor)] {
+            let mut state = ready(now);
+            state.running = running;
+            state.outcome = Some("Syncing…".to_string());
+            state.doctor = vec![Check {
+                name: "index".to_string(),
+                ok: false,
+                detail: "stale".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            assert_eq!(
+                state.open_data_folder(now),
+                Effect::Jobs(vec![Job::ConfigPath]),
+                "{running:?}"
+            );
+            assert_eq!(state.running, running, "{running:?}");
+            assert_eq!(state.outcome.as_deref(), Some("Syncing…"), "{running:?}");
+            assert_eq!(state.doctor.len(), 1, "{running:?}");
+            assert_eq!(state.doctor[0].detail, "stale", "{running:?}");
+            assert_eq!(state.next_refresh, deadline, "{running:?}");
+            assert!(!state.status_inflight, "{running:?}");
+        }
+
+        let mut missing = TrayState::new(now);
+        missing.next_refresh = now + MINUTE;
+        missing.outcome = Some("kept".to_string());
+        missing.doctor = vec![Check {
+            name: "index".to_string(),
+            ok: false,
+            detail: "stale".to_string(),
+        }];
+        assert_eq!(missing.open_data_folder(now), Effect::Jobs(vec![]));
+        assert_eq!(missing.running, None);
+        assert_eq!(missing.outcome.as_deref(), Some("kept"));
+        assert_eq!(missing.doctor.len(), 1);
+        assert_eq!(missing.next_refresh, now + MINUTE);
+    }
+
+    #[test]
+    fn config_path_ok_keeps_the_outcome_and_does_not_refresh_status() {
+        let now = Instant::now();
+        let mut state = ready(now);
+        state.outcome = Some("Sync finished".to_string());
+        state.doctor = vec![Check {
+            name: "layout".to_string(),
+            ok: false,
+            detail: "mismatch".to_string(),
+        }];
+        let deadline = state.next_refresh;
+        let outcome = Outcome::Ok {
+            stdout: "/Users/ada/Library/Application Support/wame/config.toml\n".to_string(),
+        };
+        let effect = state.config_path_done(now + Duration::from_secs(1), &outcome);
+        assert_eq!(effect, Effect::Jobs(vec![]));
+        assert_eq!(state.running, None);
+        assert_eq!(state.outcome.as_deref(), Some("Sync finished"));
+        assert_eq!(state.doctor.len(), 1);
+        assert_eq!(state.doctor[0].detail, "mismatch");
+        assert!(!state.status_inflight);
+        assert!(!state.refresh_pending);
+        assert_eq!(state.next_refresh, deadline);
+        assert_eq!(
+            super::config_path_parent(&outcome).as_deref(),
+            Some(Path::new("/Users/ada/Library/Application Support/wame"))
+        );
+    }
+
+    #[test]
+    fn config_path_done_sets_a_phrase_only_while_idle() {
+        let now = Instant::now();
+        let mut state = ready(now);
+        state.outcome = Some("earlier".to_string());
+        let deadline = state.next_refresh;
+        let effect = state.config_path_done(
+            now,
+            &Outcome::Failed {
+                line: "disk full".to_string(),
+            },
+        );
+        assert_eq!(effect, Effect::Jobs(vec![]));
+        assert_eq!(state.running, None);
+        assert_eq!(state.outcome.as_deref(), Some("disk full"));
+        assert!(!state.status_inflight);
+        assert_eq!(state.next_refresh, deadline);
+        assert!(render(&state).contains(&disabled("disk full")));
+
+        let mut state = ready(now);
+        state.outcome = Some("earlier".to_string());
+        assert_eq!(
+            state.config_path_done(
+                now,
+                &Outcome::Failed {
+                    line: String::new(),
+                },
+            ),
+            Effect::Jobs(vec![])
+        );
+        assert_eq!(state.outcome.as_deref(), Some("wame failed"));
+        assert_eq!(state.running, None);
+
+        for stdout in ["", "\n"] {
+            let mut state = ready(now);
+            state.outcome = Some("earlier".to_string());
+            assert_eq!(
+                state.config_path_done(
+                    now,
+                    &Outcome::Ok {
+                        stdout: stdout.to_string(),
+                    },
+                ),
+                Effect::Jobs(vec![]),
+                "{stdout:?}"
+            );
+            assert_eq!(state.outcome.as_deref(), Some("wame failed"), "{stdout:?}");
+            assert_eq!(state.running, None, "{stdout:?}");
+            assert!(!state.status_inflight, "{stdout:?}");
+        }
+
+        let during = [
+            Outcome::Failed {
+                line: "disk full".to_string(),
+            },
+            Outcome::Ok {
+                stdout: "/var/wame/config.toml\n".to_string(),
+            },
+            Outcome::Ok {
+                stdout: String::new(),
+            },
+            Outcome::Ok {
+                stdout: "\n".to_string(),
+            },
+        ];
+        for outcome in during {
+            let mut state = ready(now);
+            state.running = Some(Job::Sync);
+            state.outcome = Some("Syncing…".to_string());
+            state.doctor = vec![Check {
+                name: "index".to_string(),
+                ok: false,
+                detail: "stale".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            assert_eq!(
+                state.config_path_done(now, &outcome),
+                Effect::Jobs(vec![]),
+                "{outcome:?}"
+            );
+            assert_eq!(state.running, Some(Job::Sync), "{outcome:?}");
+            assert_eq!(state.outcome.as_deref(), Some("Syncing…"), "{outcome:?}");
+            assert_eq!(state.doctor.len(), 1, "{outcome:?}");
+            assert_eq!(state.next_refresh, deadline, "{outcome:?}");
+            assert!(!state.status_inflight, "{outcome:?}");
         }
     }
 }
