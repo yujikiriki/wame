@@ -54,7 +54,7 @@ root.
 tray story depends on it.
 
 - [X] T005 Create `crates/wame-tray/Cargo.toml`: package `wame-tray`, `rust-version = "1.92"`, version, edition and publish inherited, dependencies `tray-icon = { version = "0.27", default-features = false }`, `tao = { version = "0.38", default-features = false }`, `serde = { version = "1", features = ["derive"] }`, `serde_json = "1"` and `anyhow = "1"`, dev-dependencies `tempfile = "3"` and `toml = "1"`. Add `crates/wame-tray/src/lib.rs`, declaring the empty modules `locate`, `parse`, `runner`, `model` and `icon`, and `crates/wame-tray/src/main.rs` with a `fn main() {}` placeholder. Add `"crates/wame-tray"` to `members` in the root `Cargo.toml`, leaving `default-members` unchanged. Acceptance: `cargo build -p wame-tray` succeeds, and `cargo tree -p wame -e normal --prefix none | sort -u` equals `specs/002-wame-tray/baseline-tree.txt` apart from the `wame` path line (R5, FR-003).
-- [ ] T006 Write the workspace and dependency guarantees test in `crates/wame-tray/tests/workspace.rs`. It parses the root and both package manifests with `toml` and asserts:
+- [X] T006 Write the workspace and dependency guarantees test in `crates/wame-tray/tests/workspace.rs`. It parses the root and both package manifests with `toml` and asserts:
   - members are exactly `crates/wame` and `crates/wame-tray`;
   - `default-members == ["crates/wame"]`;
   - `rust-version` is `1.89` for wame and `1.92` for wame-tray;
