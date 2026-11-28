@@ -1,9 +1,13 @@
-//! Full rebuild of the derived index.
+//! Full rebuild and incremental sync of the derived index.
 //!
 //! [`stage`] holds `index.lock` and writes a complete `index.db.new`.
 //! [`Staged::publish`] renames that file over `index.db`. Dropping a staged
 //! rebuild without publishing deletes `index.db.new` and leaves `index.db`
 //! in place.
+//!
+//! [`incremental`] updates an existing `index.db` in one transaction.
+//! [`open_incremental`] leaves that transaction uncommitted; dropping it
+//! rolls the writes back.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
@@ -26,12 +30,32 @@ pub struct Full<'a> {
     pub now_unix: i64,
 }
 
+/// `index.lock` held for one sync.
+pub(crate) struct IndexLock {
+    file: File,
+}
+
+impl IndexLock {
+    pub(crate) fn acquire(dir: &Path) -> Result<Self, Error> {
+        Ok(Self {
+            file: lock_exclusive(&dir.join("index.lock"))?,
+        })
+    }
+}
+
+impl Drop for IndexLock {
+    fn drop(&mut self) {
+        // Closing `file` releases the lock.
+        let _ = &self.file;
+    }
+}
+
 /// `index.db.new` is complete and `index.lock` is still held.
 ///
 /// The previous `index.db` is unchanged until [`Staged::publish`].
 #[must_use = "dropping a staged rebuild leaves the previous index in place"]
 pub struct Staged {
-    lock: File,
+    lock: IndexLock,
     dir: PathBuf,
     new_path: PathBuf,
 }
@@ -105,6 +129,49 @@ impl Staged {
     }
 }
 
+/// One incremental update of an existing `index.db` in `dir`.
+pub struct Incremental<'a> {
+    pub dir: &'a Path,
+    pub batch: &'a SyncBatch,
+    pub scope: &'a Scope,
+    /// Stored in `meta.source_path` when set. Cleared when absent.
+    pub source_path: Option<&'a str>,
+    /// Stored in `meta.last_sync_unix`. Also one end of the re-read window.
+    pub now_unix: i64,
+    /// Days of source history to re-read for edits and deletions (FR-011).
+    pub reply_window_days: u32,
+}
+
+/// Incremental changes are applied and `index.lock` is still held.
+///
+/// The transaction commits in [`OpenIncremental::commit`]. Dropping this
+/// value rolls it back, so a crash mid-sync leaves the previous rows.
+#[must_use = "dropping an uncommitted incremental sync rolls it back"]
+pub struct OpenIncremental {
+    conn: Connection,
+    lock: IndexLock,
+    open: bool,
+}
+
+impl OpenIncremental {
+    /// Commits the incremental sync and releases `index.lock`.
+    pub fn commit(mut self) -> Result<(), Error> {
+        self.conn.execute_batch("COMMIT")?;
+        self.open = false;
+        Ok(())
+    }
+}
+
+impl Drop for OpenIncremental {
+    fn drop(&mut self) {
+        if self.open {
+            let _ = self.conn.execute_batch("ROLLBACK");
+            self.open = false;
+        }
+        let _ = &self.lock;
+    }
+}
+
 /// Rebuilds the index and publishes it.
 pub fn full(job: &Full<'_>) -> Result<(), Error> {
     stage(job)?.publish()
@@ -112,7 +179,11 @@ pub fn full(job: &Full<'_>) -> Result<(), Error> {
 
 /// Writes `index.db.new` under `index.lock` and does not rename it.
 pub fn stage(job: &Full<'_>) -> Result<Staged, Error> {
-    let lock = lock_exclusive(&job.dir.join("index.lock"))?;
+    let lock = IndexLock::acquire(job.dir)?;
+    stage_locked(job, lock)
+}
+
+pub(crate) fn stage_locked(job: &Full<'_>, lock: IndexLock) -> Result<Staged, Error> {
     let new_path = job.dir.join("index.db.new");
     if let Err(err) = write_new(job, &new_path) {
         let _ = remove_db(&new_path);
@@ -123,6 +194,46 @@ pub fn stage(job: &Full<'_>) -> Result<Staged, Error> {
         lock,
         dir: job.dir.to_path_buf(),
         new_path,
+    })
+}
+
+/// Applies an incremental sync and commits it.
+pub fn incremental(job: &Incremental<'_>) -> Result<(), Error> {
+    let lock = IndexLock::acquire(job.dir)?;
+    incremental_locked(job, lock)
+}
+
+pub(crate) fn incremental_locked(job: &Incremental<'_>, lock: IndexLock) -> Result<(), Error> {
+    open_incremental_locked(job, lock)?.commit()
+}
+
+/// Applies an incremental sync and leaves the transaction open.
+pub fn open_incremental(job: &Incremental<'_>) -> Result<OpenIncremental, Error> {
+    let lock = IndexLock::acquire(job.dir)?;
+    open_incremental_locked(job, lock)
+}
+
+fn open_incremental_locked(
+    job: &Incremental<'_>,
+    lock: IndexLock,
+) -> Result<OpenIncremental, Error> {
+    let path = job.dir.join("index.db");
+    if !path.is_file() {
+        return Err(Error::Io(io::Error::new(
+            io::ErrorKind::NotFound,
+            "index.db is missing",
+        )));
+    }
+    let conn = open_writer(&path).map_err(open_error)?;
+    conn.execute_batch("BEGIN")?;
+    if let Err(err) = apply_incremental(&conn, job) {
+        let _ = conn.execute_batch("ROLLBACK");
+        return Err(err);
+    }
+    Ok(OpenIncremental {
+        conn,
+        lock,
+        open: true,
     })
 }
 
@@ -157,7 +268,7 @@ fn write_new(job: &Full<'_>, new_path: &Path) -> Result<(), Error> {
     let old = job.dir.join("index.db");
     let previous = classify_previous(&old);
     let conn = open_writer(new_path).map_err(open_error)?;
-    let mut built = build(job);
+    let mut built = build(job.batch, job.scope);
     if previous == Previous::Unreadable {
         built.warnings.push(PREVIOUS_UNREADABLE.to_string());
     }
@@ -249,7 +360,7 @@ struct ScopeFingerprint {
     allow_chats: Vec<String>,
 }
 
-fn scope_json(scope: &Scope) -> Result<String, Error> {
+pub(crate) fn scope_json(scope: &Scope) -> Result<String, Error> {
     let fingerprint = ScopeFingerprint {
         mode: match scope.mode {
             ScopeMode::All => "all",
@@ -269,10 +380,9 @@ fn sorted_copy(values: &[String]) -> Vec<String> {
     copied
 }
 
-fn build<'a>(job: &'a Full<'a>) -> Built<'a> {
-    let by_jid = person_index(job.batch);
-    let named: Vec<BuiltChat> = job
-        .batch
+fn build<'a>(batch: &'a SyncBatch, scope: &'a Scope) -> Built<'a> {
+    let by_jid = person_index(batch);
+    let named: Vec<BuiltChat> = batch
         .chats
         .iter()
         .map(|chat| BuiltChat {
@@ -284,13 +394,8 @@ fn build<'a>(job: &'a Full<'a>) -> Built<'a> {
         })
         .collect();
 
-    let mut warnings = job.batch.warnings.clone();
-    for entry in job
-        .scope
-        .exclude_chats
-        .iter()
-        .chain(job.scope.allow_chats.iter())
-    {
+    let mut warnings = batch.warnings.clone();
+    for entry in scope.exclude_chats.iter().chain(scope.allow_chats.iter()) {
         if !named
             .iter()
             .any(|chat| chat.jid == *entry || same_name(&chat.name, entry))
@@ -301,18 +406,17 @@ fn build<'a>(job: &'a Full<'a>) -> Built<'a> {
 
     let chats: Vec<BuiltChat> = named
         .into_iter()
-        .filter(|chat| in_scope(chat, job.scope))
+        .filter(|chat| in_scope(chat, scope))
         .collect();
     let kept: BTreeSet<i64> = chats.iter().map(|chat| chat.pk).collect();
-    let messages: Vec<&SourceMessage> = job
-        .batch
+    let messages: Vec<&SourceMessage> = batch
         .messages
         .iter()
         .filter(|message| kept.contains(&message.chat_pk))
         .collect();
 
     let mut jids = BTreeSet::new();
-    if let Some(own) = job.batch.own_jid.as_deref() {
+    if let Some(own) = batch.own_jid.as_deref() {
         jids.insert(own.to_string());
     }
     for chat in &chats {
@@ -331,10 +435,10 @@ fn build<'a>(job: &'a Full<'a>) -> Built<'a> {
     let people = jids
         .into_iter()
         .map(|jid| {
-            let partner = direct_partner(job.batch, &jid, &kept);
+            let partner = direct_partner(batch, &jid, &kept);
             let name = person_name(&jid, partner, &by_jid);
             let phone = phone_number(&jid);
-            let is_me = job.batch.own_jid.as_deref() == Some(jid.as_str());
+            let is_me = batch.own_jid.as_deref() == Some(jid.as_str());
             PersonRow {
                 jid,
                 name,
@@ -349,7 +453,7 @@ fn build<'a>(job: &'a Full<'a>) -> Built<'a> {
         messages,
         people,
         warnings,
-        high_water: high_water(job.batch),
+        high_water: high_water(batch),
     }
 }
 
@@ -441,7 +545,7 @@ fn phone_number(jid: &str) -> Option<String> {
     }
 }
 
-fn high_water(batch: &SyncBatch) -> i64 {
+pub(crate) fn high_water(batch: &SyncBatch) -> i64 {
     let mut max = None;
     for message in &batch.messages {
         max = Some(max.map_or(message.pk, |seen: i64| seen.max(message.pk)));
@@ -450,6 +554,217 @@ fn high_water(batch: &SyncBatch) -> i64 {
         max = Some(max.map_or(*pk, |seen: i64| seen.max(*pk)));
     }
     max.unwrap_or(0)
+}
+
+/// The last N days of source activity or of the wall clock, whichever reaches
+/// back further (a superset of FR-011's window).
+fn re_read_start(batch: &SyncBatch, now_unix: i64, days: u32) -> i64 {
+    let span = i64::from(days).saturating_mul(86_400);
+    let newest = batch
+        .messages
+        .iter()
+        .map(|message| message.ts)
+        .max()
+        .unwrap_or(now_unix);
+    now_unix.min(newest).saturating_sub(span)
+}
+
+fn apply_incremental(conn: &Connection, job: &Incremental<'_>) -> Result<(), Error> {
+    let built = build(job.batch, job.scope);
+    let start = re_read_start(job.batch, job.now_unix, job.reply_window_days);
+    let stored = stored_high_water(conn)?;
+    upsert_chats(conn, &built)?;
+    upsert_messages(conn, &built, stored, start)?;
+    delete_missing_window(conn, &built, job.batch, start)?;
+    delete_absent_chats(conn, &built)?;
+    refresh_chat_stats(conn)?;
+    replace_people(conn, &built)?;
+    write_incremental_meta(conn, job, &built)?;
+    Ok(())
+}
+
+fn stored_high_water(conn: &Connection) -> Result<i64, Error> {
+    match meta_text(conn, "high_water_pk")? {
+        Some(text) => Ok(text.parse().unwrap_or(0)),
+        None => Ok(0),
+    }
+}
+
+fn meta_text(conn: &Connection, key: &str) -> Result<Option<String>, Error> {
+    match conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+        row.get(0)
+    }) {
+        Ok(value) => Ok(Some(value)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
+fn upsert_chats(conn: &Connection, built: &Built<'_>) -> Result<(), Error> {
+    let mut stmt = conn.prepare(
+        "INSERT INTO chat (id, jid, name, kind, archived, last_msg_ts, msg_count) \
+         VALUES (?1, ?2, ?3, ?4, ?5, NULL, 0) \
+         ON CONFLICT(id) DO UPDATE SET \
+           jid = excluded.jid, \
+           name = excluded.name, \
+           kind = excluded.kind, \
+           archived = excluded.archived",
+    )?;
+    for chat in &built.chats {
+        stmt.execute((
+            chat.pk,
+            chat.jid.as_str(),
+            chat.name.as_str(),
+            chat.kind.as_str(),
+            i64::from(chat.archived),
+        ))?;
+    }
+    Ok(())
+}
+
+fn upsert_messages(
+    conn: &Connection,
+    built: &Built<'_>,
+    high_water_pk: i64,
+    start: i64,
+) -> Result<(), Error> {
+    let mut stmt = conn.prepare(
+        "INSERT INTO message ( \
+            id, chat_id, ts, sender_jid, outgoing, kind, text, \
+            media_name, media_size, reply_to, stanza_id, deleted \
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12) \
+         ON CONFLICT(id) DO UPDATE SET \
+           chat_id = excluded.chat_id, \
+           ts = excluded.ts, \
+           sender_jid = excluded.sender_jid, \
+           outgoing = excluded.outgoing, \
+           kind = CASE \
+             WHEN excluded.deleted = 1 AND excluded.text IS NULL AND message.text IS NOT NULL \
+             THEN message.kind ELSE excluded.kind END, \
+           text = CASE \
+             WHEN excluded.deleted = 1 AND excluded.text IS NULL AND message.text IS NOT NULL \
+             THEN message.text ELSE excluded.text END, \
+           media_name = excluded.media_name, \
+           media_size = excluded.media_size, \
+           reply_to = excluded.reply_to, \
+           stanza_id = excluded.stanza_id, \
+           deleted = excluded.deleted",
+    )?;
+    for message in &built.messages {
+        if message.pk <= high_water_pk && message.ts < start {
+            continue;
+        }
+        let sender = if message.outgoing {
+            None
+        } else {
+            message.sender_jid.as_deref()
+        };
+        stmt.execute((
+            message.pk,
+            message.chat_pk,
+            message.ts,
+            sender,
+            i64::from(message.outgoing),
+            message.kind.as_str(),
+            message.text.as_deref(),
+            message.media_name.as_deref(),
+            message.media_size,
+            message.reply_to_pk,
+            message.stanza_id.as_deref(),
+            i64::from(message.source_deleted),
+        ))?;
+    }
+    Ok(())
+}
+
+fn delete_missing_window(
+    conn: &Connection,
+    built: &Built<'_>,
+    batch: &SyncBatch,
+    start: i64,
+) -> Result<(), Error> {
+    conn.execute_batch("CREATE TEMP TABLE incremental_keep (id INTEGER PRIMARY KEY)")?;
+    let mut insert = conn.prepare("INSERT OR IGNORE INTO incremental_keep (id) VALUES (?1)")?;
+    for message in &built.messages {
+        insert.execute([message.pk])?;
+    }
+    for pk in &batch.source_pks_in_window {
+        insert.execute([*pk])?;
+    }
+    drop(insert);
+    conn.execute(
+        "DELETE FROM message \
+         WHERE ts >= ?1 AND id NOT IN (SELECT id FROM incremental_keep)",
+        [start],
+    )?;
+    conn.execute_batch("DROP TABLE incremental_keep")?;
+    Ok(())
+}
+
+fn delete_absent_chats(conn: &Connection, built: &Built<'_>) -> Result<(), Error> {
+    conn.execute_batch("CREATE TEMP TABLE incremental_chat (id INTEGER PRIMARY KEY)")?;
+    let mut insert = conn.prepare("INSERT INTO incremental_chat (id) VALUES (?1)")?;
+    for chat in &built.chats {
+        insert.execute([chat.pk])?;
+    }
+    drop(insert);
+    conn.execute(
+        "DELETE FROM chat WHERE id NOT IN (SELECT id FROM incremental_chat)",
+        [],
+    )?;
+    conn.execute_batch("DROP TABLE incremental_chat")?;
+    Ok(())
+}
+
+fn refresh_chat_stats(conn: &Connection) -> Result<(), Error> {
+    conn.execute(
+        "UPDATE chat SET \
+           msg_count = (SELECT COUNT(*) FROM message WHERE message.chat_id = chat.id), \
+           last_msg_ts = (SELECT MAX(ts) FROM message WHERE message.chat_id = chat.id)",
+        [],
+    )?;
+    Ok(())
+}
+
+fn replace_people(conn: &Connection, built: &Built<'_>) -> Result<(), Error> {
+    conn.execute("DELETE FROM person", [])?;
+    let mut insert =
+        conn.prepare("INSERT INTO person (jid, name, phone, is_me) VALUES (?1, ?2, ?3, ?4)")?;
+    for person in &built.people {
+        insert.execute((
+            person.jid.as_str(),
+            person.name.as_deref(),
+            person.phone.as_deref(),
+            i64::from(person.is_me),
+        ))?;
+    }
+    Ok(())
+}
+
+fn write_incremental_meta(
+    conn: &Connection,
+    job: &Incremental<'_>,
+    built: &Built<'_>,
+) -> Result<(), Error> {
+    put_meta(conn, "last_sync_unix", &job.now_unix.to_string())?;
+    put_meta(conn, "high_water_pk", &built.high_water.to_string())?;
+    put_meta(conn, "warnings", &json_strings(&built.warnings)?)?;
+    put_meta(conn, "scope", &scope_json(job.scope)?)?;
+    if let Some(source) = job.source_path {
+        put_meta(conn, "source_path", source)?;
+    } else {
+        conn.execute("DELETE FROM meta WHERE key = 'source_path'", [])?;
+    }
+    Ok(())
+}
+
+fn put_meta(conn: &Connection, key: &str, value: &str) -> Result<(), Error> {
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2) \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )?;
+    Ok(())
 }
 
 fn write_rows(conn: &Connection, job: &Full<'_>, built: &Built<'_>) -> Result<(), Error> {

@@ -1,8 +1,9 @@
 //! `wa-mcp sync` without `--watch`.
 //!
-//! Locate the source, snapshot it, run the schema guard, decode, and rebuild the
-//! index. A missing index or a different `schema_version` is a full rebuild.
-//! Incremental sync is a later task, so a current index is rebuilt in full too.
+//! Locate the source, take `index.lock`, snapshot, run the schema guard, decode,
+//! and sync. Incremental when an index exists, its `schema_version` matches, and
+//! `meta.scope` equals the current scope. `--full`, a missing index, a different
+//! schema version, or a missing or different scope is a full rebuild.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
@@ -13,9 +14,9 @@ use rusqlite::{Connection, OpenFlags};
 
 use super::config::{self, Config};
 use super::paths;
-use crate::index::rows::{Scope, ScopeMode};
+use crate::index::rows::{Scope, ScopeMode, SyncBatch};
 use crate::index::schema::SCHEMA_VERSION;
-use crate::index::sync::Full;
+use crate::index::sync::{Full, Incremental, IndexLock, high_water, scope_json};
 use crate::source::locate::{self, LocateError};
 use crate::source::{decode, schema, snapshot};
 
@@ -79,6 +80,7 @@ fn execute(home: &Path, args: &Args) -> Result<Summary, Failure> {
     let located = locate::locate_in(home, override_path).map_err(|err| locate_failure(&err))?;
     let app = paths::create_app_dir_in(home).map_err(|err| fail(1, err))?;
     let index_db = app.join("index.db");
+    let lock = IndexLock::acquire(&app).map_err(|err| fail(1, err))?;
 
     let snap = snapshot::take(&located.chat_storage, &app)
         .map_err(|err| snapshot_failure(&located.chat_storage, &err))?;
@@ -102,17 +104,30 @@ fn execute(home: &Path, args: &Args) -> Result<Summary, Failure> {
         .ok_or_else(|| fail(1, "source path is not utf-8"))?
         .to_string();
     let prior = read_messages(&index_db).unwrap_or_default();
-    if !rebuild_full(args.full, &index_db) {
-        return Err(fail(1, "incremental sync is not implemented"));
+    let now = now_unix();
+    if choose_incremental(args.full, &index_db, &scope, &batch) {
+        let job = Incremental {
+            dir: &app,
+            batch: &batch,
+            scope: &scope,
+            source_path: Some(source_path.as_str()),
+            now_unix: now,
+            reply_window_days: config.index.reply_window_days,
+        };
+        crate::index::sync::incremental_locked(&job, lock).map_err(|err| fail(1, err))?;
+    } else {
+        let job = Full {
+            dir: &app,
+            batch: &batch,
+            scope: &scope,
+            source_path: Some(source_path.as_str()),
+            now_unix: now,
+        };
+        crate::index::sync::stage_locked(&job, lock)
+            .map_err(|err| fail(1, err))?
+            .publish()
+            .map_err(|err| fail(1, err))?;
     }
-    let job = Full {
-        dir: &app,
-        batch: &batch,
-        scope: &scope,
-        source_path: Some(source_path.as_str()),
-        now_unix: now_unix(),
-    };
-    crate::index::sync::full(&job).map_err(|err| fail(1, err))?;
 
     let current = read_messages(&index_db).map_err(|err| fail(1, err))?;
     let (added, updated, removed) = diff_messages(&prior, &current);
@@ -191,17 +206,46 @@ fn access_denied(path: &Path, err: &impl std::fmt::Display) -> Failure {
     )
 }
 
-/// `--full`, a missing index, and a different `schema_version` are full rebuilds.
-/// A current index is rebuilt too until incremental sync exists.
-fn rebuild_full(force: bool, index_db: &Path) -> bool {
-    if force || !index_db.is_file() {
-        return true;
+/// Incremental only when the index is present, the schema version matches, the
+/// stored scope equals `scope`, the source max `Z_PK` is at least
+/// `meta.high_water_pk`, and `--full` was not passed.
+///
+/// A lower source max means an older backup or a reused primary key. Incremental
+/// would skip that row, so the sync rebuilds.
+fn choose_incremental(force_full: bool, index_db: &Path, scope: &Scope, batch: &SyncBatch) -> bool {
+    if force_full || !index_db.is_file() {
+        return false;
     }
-    match schema_version(index_db).as_deref() {
-        Some(SCHEMA_VERSION) => true,
-        Some(_) => true,
-        None => true,
+    if schema_version(index_db).as_deref() != Some(SCHEMA_VERSION) {
+        return false;
     }
+    let Some(stored) = meta_text(index_db, "scope") else {
+        return false;
+    };
+    let Ok(current) = scope_json(scope) else {
+        return false;
+    };
+    if stored != current {
+        return false;
+    }
+    let Some(stored_hw) = meta_text(index_db, "high_water_pk") else {
+        return false;
+    };
+    let Ok(stored_pk) = stored_hw.parse::<i64>() else {
+        return false;
+    };
+    high_water(batch) >= stored_pk
+}
+
+fn meta_text(path: &Path, key: &str) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+        row.get(0)
+    })
+    .ok()
 }
 
 fn schema_version(path: &Path) -> Option<String> {
