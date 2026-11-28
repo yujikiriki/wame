@@ -140,7 +140,7 @@ FR-032).
   - Wire Status refresh and Quit only. The Sync, FullSync, Doctor and Open data folder items render disabled until T017–T019 wire them.
 
   Depends on T010–T014.
-- [ ] T016 [US1] Write the Principle II guarantee tests in `crates/wame-tray/tests/guarantees.rs`. They read every `.rs` file under `crates/wame-tray/src/` and assert that there are no occurrences of `fs::write`, `File::create`, `OpenOptions`, `create_dir`, `fs::rename` or `std::net` (FR-031, data-model.md "Guarantees"). For `main.rs` they also assert (E1, FR-020, FR-032):
+- [X] T016 [US1] Write the Principle II guarantee tests in `crates/wame-tray/tests/guarantees.rs`. They read every `.rs` file under `crates/wame-tray/src/` and assert that there are no occurrences of `fs::write`, `File::create`, `OpenOptions`, `create_dir`, `fs::rename` or `std::net` (FR-031, data-model.md "Guarantees"). For `main.rs` they also assert (E1, FR-020, FR-032):
   - `set_activation_policy`, `with_icon_templated` and `with_autosave_name` each appear, and each call's argument references `TrayConfig` or a binding taken from it, not a literal;
   - `main.rs` contains no `WindowBuilder` and no `Window::new`.
 
@@ -157,7 +157,7 @@ Q2).
 
 **Independent Test**: `cargo test -p wame-tray model::` plus `--test runner_fake`.
 
-- [ ] T017 [US3] Extend `crates/wame-tray/src/model.rs` and its tests for the user Sync and FullSync transitions:
+- [X] T017 [US3] Extend `crates/wame-tray/src/model.rs` and its tests for the user Sync and FullSync transitions:
   - The outcome becomes "Syncing…" and the items are disabled.
   - On job done, the outcome becomes "Sync finished", "Sync already running", "Index not built" or the failure line, followed by an immediate Status refresh.
   - A failure line persists across later refresh ticks until the next user action.
