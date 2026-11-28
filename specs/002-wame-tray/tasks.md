@@ -190,7 +190,7 @@ Q2).
 
 **Goal**: "Open data folder" and "Quit" (FR-029, FR-030).
 
-- [ ] T019 [US5] In `crates/wame-tray/src/model.rs`, map an Ok `ConfigPath` outcome to the parent directory (a pure function, unit-tested with absolute paths, a trailing newline and an empty output). In `crates/wame-tray/src/main.rs`, run `/usr/bin/open <dir>` on a worker thread. Add a model test that Quit while busy yields Exit and records no kill. Depends on T018.
+- [X] T019 [US5] In `crates/wame-tray/src/model.rs`, map an Ok `ConfigPath` outcome to the parent directory (a pure function, unit-tested with absolute paths, a trailing newline and an empty output). In `crates/wame-tray/src/main.rs`, run `/usr/bin/open <dir>` on a worker thread. Add a model test that Quit while busy yields Exit and records no kill. Depends on T018.
 
 ---
 
