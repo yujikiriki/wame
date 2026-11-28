@@ -207,7 +207,7 @@ Q2).
   - Keep the existing commands unchanged (FR-040, E1, R10).
 
   Depends on T007 and T015.
-- [ ] T021 Run quickstart §1–§3 (`specs/002-wame-tray/quickstart.md`) on the epic branch and fix whatever fails. Depends on T001–T020.
+- [X] T021 Run quickstart §1–§3 (`specs/002-wame-tray/quickstart.md`) on the epic branch and fix whatever fails. Depends on T001–T020.
 - [ ] T022 (owner-run) Quickstart §4: the manual menu-bar check, steps 1–9 including R10, and `cargo +1.89 build -p wame` if that toolchain is available. Record the R10 result in `README.md`.
 - [X] T023 (claude-run) File follow-up beads under the feature epic: an `.app` bundle with `LSUIElement` and a stable FDA grant; a login item; "Sync now" through `launchctl kickstart gui/$UID/dev.wame.sync` when the agent is installed (E1, preferred); and re-indexing the code-search tools after the move.
 
