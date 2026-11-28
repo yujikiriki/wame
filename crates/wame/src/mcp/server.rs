@@ -32,7 +32,7 @@ use crate::mcp::{cursor, page};
 
 const NOT_BUILT: &str = "The index has not been built yet. Run: wame sync";
 const OLD_INDEX: &str = "The index format is older than this version. Run: wame sync --full";
-const READ_FAILED: &str = "The index could not be read. Run: wame sync";
+pub(crate) const READ_FAILED: &str = "The index could not be read. Run: wame sync";
 const BAD_TIME: &str = "A stored message time could not be formatted. Run: wame sync --full";
 const BAD_CURSOR: &str = "Cursor is not valid for this query. Repeat the call without cursor.";
 const QUERY_FAILED: &str = "The query could not be completed. Try the call again.";
