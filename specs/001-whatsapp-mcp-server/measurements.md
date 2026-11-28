@@ -27,7 +27,8 @@ re-run after the sync-bench date spread. `cargo bench --bench sync` was re-run
 after that spread and exited 0; its figures are SC-002 and SC-003 below.
 Criterion printed `Gnuplot not found, using plotters backend`. Change percentages
 compare with an earlier run stored in `target/criterion`. They are not a library
-change. Scratch directories for both benches are under `target/t045-scratch`.
+change. Scratch directories for both benches are under
+`CARGO_TARGET_TMPDIR/t045-scratch`, inside the ignored build directory.
 
 ## What was timed
 
