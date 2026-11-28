@@ -95,7 +95,7 @@ FR-032).
 **Independent Test**: `cargo test -p wame-tray`, plus quickstart §4 steps 1, 2 and 8 (owner).
 
 - [X] T010 [P] [US1] Implement `crates/wame-tray/src/locate.rs`: a pure `locate(override_bin: Option<&OsStr>, exe: &Path, path_var: Option<&OsStr>, exists: impl Fn(&Path) -> bool) -> Option<PathBuf>`, in the order `WAME_BIN`, then the sibling `wame` of `exe`, then the first `wame` on `PATH` (research.md T6). Unit tests: each source wins over the later ones, a non-existent override falls through, an empty PATH works, and nothing found gives `None` (FR-022).
-- [ ] T011 [P] [US1] Implement `crates/wame-tray/src/parse.rs`, all pure:
+- [X] T011 [P] [US1] Implement `crates/wame-tray/src/parse.rs`, all pure:
   - `parse_status(stdout) -> Result<StatusSnapshot, ()>` for data-model.md `StatusSnapshot.index_age_seconds`, `.chats`, `.messages`, `.warnings`. Unknown fields are ignored.
   - `classify(exit_ok, stderr) -> Option<Failure>`, mapping to data-model.md `Outcome` Busy, NotBuilt and Failed (first non-empty stderr line, `error: ` stripped, at most 80 characters) per `contracts/tray-cli.md`.
   - `format_age(secs)`: just now, N min, N h, N d ago.
