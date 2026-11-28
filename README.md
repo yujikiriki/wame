@@ -59,6 +59,7 @@ With neither `--claude-desktop` nor `--claude-code`, both are selected. `install
 ```text
 wame doctor
 wame sync [--full] [--watch [--every <dur>]]
+wame status [--json]
 wame serve
 wame install [--claude-desktop] [--claude-code] [--launch-agent] [--yes]
 wame chats [--query Q] [--json]
@@ -67,7 +68,37 @@ wame config [--path]
 wame purge [--yes]
 ```
 
-`serve` speaks MCP on stdout and logs on stderr. When the index is older than `index.stale_after_minutes` (default 10) and WhatsApp's files are readable, it starts `wame sync` as a child and keeps answering from the existing index. Its own connections stay read-only. `chats` and `search` print a table, or JSON lines with `--json`. `config` prints the effective configuration and the app dir, config, index, audit log, and detected source paths; `--path` prints only the config path.
+`serve` speaks MCP on stdout and logs on stderr. When the index is older than `index.stale_after_minutes` (default 10) and WhatsApp's files are readable, it starts `wame sync` as a child and keeps answering from the existing index. Its own connections stay read-only. `chats` and `search` print a table, or JSON lines with `--json`. `config` prints the effective configuration and the app dir, config, index, audit log, and detected source paths; `--path` prints only the config path. `status` reads the index and prints the last sync time with its age, the newest and oldest message times, the chat and message counts, and any stored warnings. `status --json` prints one JSON line with the same fields as `get_sync_status`. When the index has not been built, `status` exits 1.
+
+## Menu-bar app
+
+`wame-tray` is a menu-bar app for macOS only. It never syncs on its own. A sync starts only when you choose it in the menu. Automatic syncing stays with the launch agent from `wame install --launch-agent`.
+
+Build the CLI and the tray together:
+
+```bash
+cargo build --release -p wame -p wame-tray
+```
+
+The binary is `target/release/wame-tray`. Start it from a shell that has Full Disk Access, and keep that shell open:
+
+```bash
+./target/release/wame-tray
+```
+
+The same launch with `nohup`:
+
+```bash
+nohup ./target/release/wame-tray >/dev/null 2>&1 &
+```
+
+macOS attributes Full Disk Access to whatever launched the tray. A sync or doctor run from the menu uses that grant. Keep the launching shell open, or use the `nohup` command above. Whether the tray and that grant remain after the shell is closed is a manual check.
+
+The tray finds `wame` in this order: `WAME_BIN`, when that file exists; then `wame` in the same directory as `wame-tray`; then the first `wame` on `PATH`.
+
+```bash
+WAME_BIN=./target/release/wame ./target/release/wame-tray
+```
 
 ## Scope
 
