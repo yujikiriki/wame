@@ -5,6 +5,7 @@
 //! [`model::Effect`] names on worker threads. It creates no window.
 
 use std::env;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -38,6 +39,8 @@ struct MenuRows {
     sync_id: MenuId,
     full_sync_id: MenuId,
     doctor_id: MenuId,
+    /// Id of the Open data folder item.
+    open_id: MenuId,
     /// Id of the Quit item. [`model::render`] always ends with Quit.
     quit_id: MenuId,
 }
@@ -151,6 +154,7 @@ impl App {
         let sync_id = rows.sync_id.clone();
         let full_sync_id = rows.full_sync_id.clone();
         let doctor_id = rows.doctor_id.clone();
+        let open_id = rows.open_id.clone();
         let quit_id = rows.quit_id.clone();
         // Exit leaves a running child alone. Nothing here kills a process.
         let Some(effect) = effect_for_click(
@@ -159,6 +163,7 @@ impl App {
             &sync_id,
             &full_sync_id,
             &doctor_id,
+            &open_id,
             &quit_id,
             Instant::now(),
         ) else {
@@ -169,11 +174,19 @@ impl App {
     }
 
     fn on_job(&mut self, job: Job, outcome: Outcome, control_flow: &mut ControlFlow) {
+        let open_dir = if job == Job::ConfigPath {
+            model::config_path_parent(&outcome)
+        } else {
+            None
+        };
         let Some(effect) = effect_for_job(&mut self.state, job, &outcome, Instant::now()) else {
             return;
         };
         self.sync_menu();
         self.apply(effect, control_flow);
+        if let Some(dir) = open_dir {
+            spawn_finder(dir, run_finder);
+        }
     }
 
     fn install_tray(&mut self) {
@@ -257,26 +270,30 @@ enum ActionSlot {
     Sync,
     FullSync,
     Doctor,
+    Open,
     Quit,
 }
 
-/// Which labelled row a click can start. Open data folder is not a slot yet.
+/// Which labelled row a click can start.
 fn action_slot(label: &str) -> Option<ActionSlot> {
     match label {
         "Sync now" => Some(ActionSlot::Sync),
         "Full resync" => Some(ActionSlot::FullSync),
         "Run doctor" => Some(ActionSlot::Doctor),
+        "Open data folder" => Some(ActionSlot::Open),
         "Quit" => Some(ActionSlot::Quit),
         _ => None,
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn effect_for_click(
     state: &mut model::TrayState,
     click: &MenuId,
     sync_id: &MenuId,
     full_sync_id: &MenuId,
     doctor_id: &MenuId,
+    open_id: &MenuId,
     quit_id: &MenuId,
     now: Instant,
 ) -> Option<Effect> {
@@ -288,12 +305,13 @@ fn effect_for_click(
         Some(state.full_resync(now))
     } else if click == doctor_id {
         Some(state.run_doctor(now))
+    } else if click == open_id {
+        Some(state.open_data_folder(now))
     } else {
         None
     }
 }
 
-/// `None` for Open data folder, which is still unwired.
 fn effect_for_job(
     state: &mut model::TrayState,
     job: Job,
@@ -304,8 +322,58 @@ fn effect_for_job(
         Job::Status => Some(state.status_done(now, outcome)),
         Job::Sync | Job::FullSync => Some(state.sync_done(now, outcome)),
         Job::Doctor => Some(state.doctor_done(now, outcome)),
-        Job::ConfigPath => None,
+        Job::ConfigPath => Some(state.config_path_done(now, outcome)),
     }
+}
+
+/// Program and directory for "Open data folder". The worker thread runs this
+/// program; it is not a wame job.
+fn open_command(dir: &Path) -> (&'static str, &Path) {
+    ("/usr/bin/open", dir)
+}
+
+fn spawn_worker(work: impl FnOnce() + Send + 'static) {
+    std::thread::spawn(work);
+}
+
+struct FinderCommand {
+    program: &'static str,
+    args: Vec<PathBuf>,
+    null_stdin: bool,
+    null_stdout: bool,
+    null_stderr: bool,
+}
+
+fn finder_command(dir: &Path) -> FinderCommand {
+    let (program, arg) = open_command(dir);
+    FinderCommand {
+        program,
+        args: vec![arg.to_path_buf()],
+        null_stdin: true,
+        null_stdout: true,
+        null_stderr: true,
+    }
+}
+
+fn run_finder(command: FinderCommand) {
+    let mut cmd = std::process::Command::new(command.program);
+    cmd.args(&command.args);
+    if command.null_stdin {
+        cmd.stdin(std::process::Stdio::null());
+    }
+    if command.null_stdout {
+        cmd.stdout(std::process::Stdio::null());
+    }
+    if command.null_stderr {
+        cmd.stderr(std::process::Stdio::null());
+    }
+    let _ = cmd.status();
+}
+
+fn spawn_finder(dir: PathBuf, launch: impl FnOnce(FinderCommand) + Send + 'static) {
+    spawn_worker(move || {
+        launch(finder_command(&dir));
+    });
 }
 
 fn menu_from(lines: &[model::Line]) -> (Menu, MenuRows) {
@@ -315,6 +383,7 @@ fn menu_from(lines: &[model::Line]) -> (Menu, MenuRows) {
     let mut sync_id = None;
     let mut full_sync_id = None;
     let mut doctor_id = None;
+    let mut open_id = None;
     let mut quit_id = None;
     for line in lines {
         match line {
@@ -329,6 +398,7 @@ fn menu_from(lines: &[model::Line]) -> (Menu, MenuRows) {
                     Some(ActionSlot::Sync) => sync_id = Some(item.id().clone()),
                     Some(ActionSlot::FullSync) => full_sync_id = Some(item.id().clone()),
                     Some(ActionSlot::Doctor) => doctor_id = Some(item.id().clone()),
+                    Some(ActionSlot::Open) => open_id = Some(item.id().clone()),
                     Some(ActionSlot::Quit) => quit_id = Some(item.id().clone()),
                     None => {}
                 }
@@ -346,6 +416,7 @@ fn menu_from(lines: &[model::Line]) -> (Menu, MenuRows) {
             sync_id: sync_id.expect("menu has no Sync now item"),
             full_sync_id: full_sync_id.expect("menu has no Full resync item"),
             doctor_id: doctor_id.expect("menu has no Run doctor item"),
+            open_id: open_id.expect("menu has no Open data folder item"),
             quit_id: quit_id.expect("menu has no Quit item"),
         },
     )
@@ -367,7 +438,7 @@ mod tests {
 
     use super::{
         ActionSlot, RowKind, UserEvent, action_slot, effect_for_click, effect_for_job,
-        same_row_layout, tao_activation_policy,
+        same_row_layout, spawn_finder, tao_activation_policy,
     };
     use wame_tray::model::{ActivationPolicy, Effect, Line, TrayConfig, TrayState};
     use wame_tray::runner::{Job, Outcome};
@@ -431,8 +502,9 @@ mod tests {
         assert_eq!(action_slot("Sync now"), Some(ActionSlot::Sync));
         assert_eq!(action_slot("Full resync"), Some(ActionSlot::FullSync));
         assert_eq!(action_slot("Run doctor"), Some(ActionSlot::Doctor));
+        assert_eq!(action_slot("Open data folder"), Some(ActionSlot::Open));
         assert_eq!(action_slot("Quit"), Some(ActionSlot::Quit));
-        for label in ["Open data folder", "Syncing…", "Sync finished", ""] {
+        for label in ["Syncing…", "Sync finished", ""] {
             assert_eq!(action_slot(label), None, "{label}");
         }
 
@@ -454,6 +526,7 @@ mod tests {
                 (ActionSlot::Sync, true),
                 (ActionSlot::FullSync, true),
                 (ActionSlot::Doctor, true),
+                (ActionSlot::Open, true),
                 (ActionSlot::Quit, true),
             ]
         );
@@ -466,12 +539,13 @@ mod tests {
         let full_id = MenuId::new("full-resync");
         let quit_id = MenuId::new("quit");
         let doctor_id = MenuId::new("run-doctor");
+        let open_id = MenuId::new("open-data-folder");
         let binary = std::path::PathBuf::from("/usr/local/bin/wame");
 
         let mut state = TrayState::new(now);
         state.binary = Some(binary.clone());
         let effect = effect_for_click(
-            &mut state, &sync_id, &sync_id, &full_id, &doctor_id, &quit_id, now,
+            &mut state, &sync_id, &sync_id, &full_id, &doctor_id, &open_id, &quit_id, now,
         );
         assert_eq!(effect, Some(Effect::Jobs(vec![Job::Sync])));
         assert_eq!(state.outcome.as_deref(), Some("Syncing…"));
@@ -483,6 +557,7 @@ mod tests {
             &sync_id,
             &full_id,
             &doctor_id,
+            &open_id,
             &quit_id,
             now + std::time::Duration::from_secs(1),
         );
@@ -502,7 +577,7 @@ mod tests {
         let mut state = TrayState::new(now);
         state.binary = Some(binary);
         let effect = effect_for_click(
-            &mut state, &full_id, &sync_id, &full_id, &doctor_id, &quit_id, now,
+            &mut state, &full_id, &sync_id, &full_id, &doctor_id, &open_id, &quit_id, now,
         );
         assert_eq!(effect, Some(Effect::Jobs(vec![Job::FullSync])));
         let finished = effect_for_job(
@@ -518,7 +593,7 @@ mod tests {
 
         assert_eq!(
             effect_for_click(
-                &mut state, &quit_id, &sync_id, &full_id, &doctor_id, &quit_id, now
+                &mut state, &quit_id, &sync_id, &full_id, &doctor_id, &open_id, &quit_id, now
             ),
             Some(Effect::Exit)
         );
@@ -526,7 +601,7 @@ mod tests {
         let unknown = MenuId::new("open-folder");
         assert_eq!(
             effect_for_click(
-                &mut state, &unknown, &sync_id, &full_id, &doctor_id, &quit_id, now,
+                &mut state, &unknown, &sync_id, &full_id, &doctor_id, &open_id, &quit_id, now,
             ),
             None
         );
@@ -554,7 +629,7 @@ mod tests {
                 },
                 now,
             ),
-            None
+            Some(Effect::Jobs(vec![]))
         );
     }
 
@@ -565,12 +640,13 @@ mod tests {
         let full_id = MenuId::new("full-resync");
         let quit_id = MenuId::new("quit");
         let doctor_id = MenuId::new("run-doctor");
+        let open_id = MenuId::new("open-data-folder");
         let binary = std::path::PathBuf::from("/usr/local/bin/wame");
 
         let mut state = TrayState::new(now);
         state.binary = Some(binary);
         let effect = effect_for_click(
-            &mut state, &doctor_id, &sync_id, &full_id, &doctor_id, &quit_id, now,
+            &mut state, &doctor_id, &sync_id, &full_id, &doctor_id, &open_id, &quit_id, now,
         );
         assert_eq!(effect, Some(Effect::Jobs(vec![Job::Doctor])));
         assert_eq!(state.outcome.as_deref(), Some("Running doctor\u{2026}"));
@@ -582,6 +658,7 @@ mod tests {
             &sync_id,
             &full_id,
             &doctor_id,
+            &open_id,
             &quit_id,
             now + std::time::Duration::from_secs(1),
         );
@@ -617,7 +694,72 @@ mod tests {
                 },
                 now,
             ),
-            None
+            Some(Effect::Jobs(vec![]))
         );
+    }
+
+    #[test]
+    fn spawn_finder_runs_open_on_a_worker_with_one_arg_and_null_stdio() {
+        let dirs = [
+            std::path::PathBuf::from("/var/wame"),
+            std::path::PathBuf::from("/Users/ada/Library/Application Support/wame"),
+        ];
+        for dir in dirs {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let main_thread = std::thread::current().id();
+            let expected = dir.clone();
+            spawn_finder(dir, move |command| {
+                let _ = tx.send((std::thread::current().id(), command));
+            });
+            let (worker, command) = rx
+                .recv_timeout(std::time::Duration::from_secs(2))
+                .expect("worker thread");
+            assert_ne!(worker, main_thread);
+            assert_eq!(command.program, "/usr/bin/open");
+            assert_eq!(command.args, vec![expected]);
+            assert!(command.null_stdin);
+            assert!(command.null_stdout);
+            assert!(command.null_stderr);
+        }
+    }
+
+    #[test]
+    fn open_data_folder_click_runs_config_path_on_the_model() {
+        let now = Instant::now();
+        let sync_id = MenuId::new("sync-now");
+        let full_id = MenuId::new("full-resync");
+        let doctor_id = MenuId::new("run-doctor");
+        let open_id = MenuId::new("open-data-folder");
+        let quit_id = MenuId::new("quit");
+        let mut state = TrayState::new(now);
+        state.binary = Some(std::path::PathBuf::from("/usr/local/bin/wame"));
+
+        let effect = effect_for_click(
+            &mut state, &open_id, &sync_id, &full_id, &doctor_id, &open_id, &quit_id, now,
+        );
+        assert_eq!(effect, Some(Effect::Jobs(vec![Job::ConfigPath])));
+        assert_eq!(state.running, None);
+
+        let outcome = Outcome::Ok {
+            stdout: "/Users/ada/Library/Application Support/wame/config.toml\n".to_string(),
+        };
+        let done = effect_for_job(&mut state, Job::ConfigPath, &outcome, now);
+        assert_eq!(done, Some(Effect::Jobs(vec![])));
+        assert_eq!(state.running, None);
+        assert_eq!(
+            wame_tray::model::config_path_parent(&outcome).as_deref(),
+            Some(std::path::Path::new(
+                "/Users/ada/Library/Application Support/wame"
+            ))
+        );
+
+        state.running = Some(Job::Sync);
+        state.outcome = Some("Syncing…".to_string());
+        let beside = effect_for_click(
+            &mut state, &open_id, &sync_id, &full_id, &doctor_id, &open_id, &quit_id, now,
+        );
+        assert_eq!(beside, Some(Effect::Jobs(vec![Job::ConfigPath])));
+        assert_eq!(state.running, Some(Job::Sync));
+        assert_eq!(state.outcome.as_deref(), Some("Syncing…"));
     }
 }
