@@ -1,14 +1,17 @@
 //! In-memory tray state and the menu it renders.
 //!
 //! The event loop owns a [`TrayState`] and applies [`TrayState::start`],
-//! [`TrayState::refresh_tick`], [`TrayState::status_done`] and
-//! [`TrayState::quit`]. Each takes the loop's clock and returns an [`Effect`]:
+//! [`TrayState::refresh_tick`], [`TrayState::status_done`],
+//! [`TrayState::sync_now`], [`TrayState::full_resync`], [`TrayState::sync_done`]
+//! and [`TrayState::quit`]. Each takes the loop's clock and returns an [`Effect`]:
 //! jobs for a worker thread, or exit. None of them spawn a process, write a
-//! file, or open a network connection. [`WIRED`] leaves Sync, doctor and
-//! Open data folder disabled until T017, T018 and T019 flip those flags.
+//! file, or open a network connection. [`WIRED`] enables Sync now and Full
+//! resync. Doctor and Open data folder stay disabled until T018 and T019.
 //! [`render_with`] takes an explicit [`Wired`]
 //! so the enablement formula can be tested before those tasks land.
 //! A status read sets `status_inflight` so a later tick cannot start a second one.
+//! A sync that finishes during that read sets `refresh_pending`, and the
+//! returning status read starts one more.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -93,6 +96,9 @@ pub struct TrayState {
     pub next_refresh: Instant,
     /// A status read has been started and has not finished.
     pub status_inflight: bool,
+    /// A sync finished while a status read was already in flight. The next
+    /// [`Self::status_done`] starts one more status read.
+    pub refresh_pending: bool,
 }
 
 impl TrayState {
@@ -107,6 +113,7 @@ impl TrayState {
             doctor: Vec::new(),
             next_refresh: now,
             status_inflight: false,
+            refresh_pending: false,
         }
     }
 
@@ -164,12 +171,21 @@ impl TrayState {
     /// [`Outcome::Busy`] is not a status-contract result. If it arrives
     /// anyway, the status row becomes the FR-027 phrase "Sync already
     /// running" so the row does not stay on `Checking…`.
+    ///
+    /// When [`Self::refresh_pending`] is set and a binary is present, this
+    /// read may predate a finished sync, so clear the flag and start one
+    /// more [`Job::Status`].
     pub fn status_done(&mut self, now: Instant, outcome: &Outcome) -> Effect {
         self.status = status_from_outcome(outcome);
         self.status_inflight = false;
         // Finishing a status read is not a refresh tick. `now` is the loop
         // clock and must not be written into `next_refresh`.
         let _ = now;
+        if self.refresh_pending && self.binary.is_some() {
+            self.refresh_pending = false;
+            self.status_inflight = true;
+            return Effect::Jobs(vec![Job::Status]);
+        }
         Effect::Jobs(vec![])
     }
 
@@ -177,6 +193,64 @@ impl TrayState {
     pub fn quit(&self, now: Instant) -> Effect {
         let _ = now;
         Effect::Exit
+    }
+
+    /// Start an incremental sync. Ignored when a job is already running or
+    /// no binary was located: the outcome, the doctor lines and the deadline
+    /// stay as they were.
+    pub fn sync_now(&mut self, now: Instant) -> Effect {
+        self.begin_sync(now, Job::Sync)
+    }
+
+    /// Start a full rebuild. Same rules as [`Self::sync_now`], including the
+    /// "Syncing…" outcome line.
+    pub fn full_resync(&mut self, now: Instant) -> Effect {
+        self.begin_sync(now, Job::FullSync)
+    }
+
+    /// Finish the sync that is running.
+    ///
+    /// `running` becomes `None` and the outcome line becomes the phrase for
+    /// `outcome`. Then [`Self::refresh_after_action`] starts a status read,
+    /// or marks one pending if a read is already in flight. `next_refresh`
+    /// is not moved. A call while `running` is anything other than
+    /// [`Job::Sync`] or [`Job::FullSync`] changes nothing.
+    pub fn sync_done(&mut self, now: Instant, outcome: &Outcome) -> Effect {
+        let _ = now;
+        if !matches!(self.running, Some(Job::Sync | Job::FullSync)) {
+            return Effect::Jobs(vec![]);
+        }
+        self.running = None;
+        self.outcome = Some(sync_outcome_text(outcome));
+        self.refresh_after_action()
+    }
+
+    /// Start one status read after a user action, or remember to start it
+    /// when the read already in flight returns.
+    ///
+    /// Doctor completion (T018) uses this same path. A missing binary starts
+    /// nothing and does not set [`Self::refresh_pending`].
+    fn refresh_after_action(&mut self) -> Effect {
+        if self.binary.is_none() {
+            return Effect::Jobs(vec![]);
+        }
+        if self.status_inflight {
+            self.refresh_pending = true;
+            return Effect::Jobs(vec![]);
+        }
+        self.status_inflight = true;
+        Effect::Jobs(vec![Job::Status])
+    }
+
+    fn begin_sync(&mut self, now: Instant, job: Job) -> Effect {
+        let _ = now;
+        if self.running.is_some() || self.binary.is_none() {
+            return Effect::Jobs(vec![]);
+        }
+        self.running = Some(job);
+        self.outcome = Some("Syncing…".to_string());
+        self.doctor.clear();
+        Effect::Jobs(vec![job])
     }
 }
 
@@ -191,14 +265,16 @@ pub struct Wired {
     pub open_folder: bool,
 }
 
-/// The flags this task ships. Every action row renders disabled.
+/// The flags this task ships. Sync now and Full resync are connected.
+/// Doctor and Open data folder stay disabled until T018 and T019.
 pub const WIRED: Wired = Wired {
-    sync: false,
+    sync: true,
     doctor: false,
     open_folder: false,
 };
 
-/// Menu rows for [`WIRED`]. Sync, doctor and Open data folder are disabled.
+/// Menu rows for [`WIRED`]. Sync now and Full resync follow the
+/// idle-with-binary rule. Doctor and Open data folder are disabled.
 /// Quit is enabled.
 pub fn render(state: &TrayState) -> Vec<Line> {
     render_with(state, &WIRED)
@@ -281,6 +357,23 @@ fn status_from_outcome(outcome: &Outcome) -> StatusLine {
         Outcome::Unexpected => StatusLine::Unexpected,
         Outcome::Failed { line } => StatusLine::Error(line.clone()),
         Outcome::Busy => StatusLine::Error("Sync already running".to_string()),
+    }
+}
+
+/// Outcome-line text after Sync or FullSync. Stdout from a successful sync
+/// is ignored. [`Outcome::NotFound`] uses the FR-027 phrase, which is shorter
+/// than the status row. An empty [`Outcome::Failed`] line is "wame failed".
+/// [`Outcome::Unexpected`] uses the same words as the status row; a sync child
+/// does not produce it, but the match has to be exhaustive.
+fn sync_outcome_text(outcome: &Outcome) -> String {
+    match outcome {
+        Outcome::Ok { .. } => "Sync finished".to_string(),
+        Outcome::Busy => "Sync already running".to_string(),
+        Outcome::NotBuilt => "Index not built".to_string(),
+        Outcome::NotFound => "wame not found".to_string(),
+        Outcome::Failed { line } if line.is_empty() => "wame failed".to_string(),
+        Outcome::Failed { line } => line.clone(),
+        Outcome::Unexpected => "Unexpected output from wame".to_string(),
     }
 }
 
@@ -660,8 +753,7 @@ mod tests {
         }
 
         // With every row wired, "Index not built" keeps the sync actions
-        // available (spec US1 scenario 2). The shipped WIRED constant leaves
-        // them disabled until T017.
+        // available (spec US1 scenario 2).
         let mut not_built = TrayState::new(now);
         not_built.status = StatusLine::NotBuilt;
         not_built.binary = Some(PathBuf::from(SIBLING));
@@ -936,11 +1028,11 @@ mod tests {
     }
 
     #[test]
-    fn default_wired_disables_every_action_and_quit_stays_enabled() {
+    fn shipped_wired_enables_sync_and_disables_doctor_and_open() {
         assert_eq!(
             WIRED,
             Wired {
-                sync: false,
+                sync: true,
                 doctor: false,
                 open_folder: false,
             }
@@ -959,29 +1051,49 @@ mod tests {
             for running in running_states {
                 for binary in [None, Some(PathBuf::from(SIBLING))] {
                     for inflight in [false, true] {
-                        let mut state = TrayState::new(now);
-                        state.status = status.clone();
-                        state.running = running;
-                        state.binary = binary.clone();
-                        state.status_inflight = inflight;
-                        state.outcome = Some("Syncing…".to_string());
-                        let lines = render(&state);
-                        assert_eq!(lines, render_with(&state, &WIRED));
-                        assert_eq!(
-                            lines.last(),
-                            Some(&item("Quit", true)),
-                            "{status:?} {running:?} binary={} inflight={inflight}",
-                            binary.is_some()
-                        );
-                        for label in ["Sync now", "Full resync", "Run doctor", "Open data folder"] {
-                            assert!(
-                                lines.contains(&item(label, false)),
-                                "{label} enabled under WIRED ({status:?})"
+                        for outcome in [None, Some("Syncing…".to_string())] {
+                            let mut state = TrayState::new(now);
+                            state.status = status.clone();
+                            state.running = running;
+                            state.binary = binary.clone();
+                            state.status_inflight = inflight;
+                            state.outcome = outcome.clone();
+                            let lines = render(&state);
+                            assert_eq!(lines, render_with(&state, &WIRED));
+                            let sync_on = binary.is_some() && running.is_none();
+                            let label = format!(
+                                "status={status:?} running={running:?} binary={} inflight={inflight} outcome={outcome:?}",
+                                binary.is_some(),
                             );
                             assert!(
-                                !lines.contains(&item(label, true)),
-                                "{label} enabled under WIRED ({status:?})"
+                                lines.contains(&item("Sync now", sync_on)),
+                                "Sync now enabled={sync_on} missing ({label})"
                             );
+                            assert!(
+                                !lines.contains(&item("Sync now", !sync_on)),
+                                "Sync now enabled={} present ({label})",
+                                !sync_on
+                            );
+                            assert!(
+                                lines.contains(&item("Full resync", sync_on)),
+                                "Full resync enabled={sync_on} missing ({label})"
+                            );
+                            assert!(
+                                !lines.contains(&item("Full resync", !sync_on)),
+                                "Full resync enabled={} present ({label})",
+                                !sync_on
+                            );
+                            for action in ["Run doctor", "Open data folder"] {
+                                assert!(
+                                    lines.contains(&item(action, false)),
+                                    "{action} enabled under WIRED ({label})"
+                                );
+                                assert!(
+                                    !lines.contains(&item(action, true)),
+                                    "{action} enabled under WIRED ({label})"
+                                );
+                            }
+                            assert_eq!(lines.last(), Some(&item("Quit", true)), "{label}");
                         }
                     }
                 }
@@ -1035,5 +1147,353 @@ mod tests {
                 icon_scale: 2.0,
             }
         );
+    }
+
+    fn ready(now: Instant) -> TrayState {
+        let mut state = TrayState::new(now);
+        state.binary = Some(PathBuf::from(SIBLING));
+        state.status = StatusLine::Snapshot(snapshot(733, 40, 1_200, &[]));
+        state.next_refresh = now + MINUTE;
+        state
+    }
+
+    #[test]
+    fn sync_now_and_full_resync_show_syncing_and_disable_actions() {
+        let now = Instant::now();
+        let check = |start: fn(&mut TrayState, Instant) -> Effect, job: Job| {
+            let mut state = ready(now);
+            state.doctor = vec![
+                Check {
+                    name: "index".to_string(),
+                    ok: false,
+                    detail: "empty".to_string(),
+                },
+                Check {
+                    name: "readable".to_string(),
+                    ok: true,
+                    detail: "fine".to_string(),
+                },
+            ];
+            let deadline = state.next_refresh;
+            let effect = start(&mut state, now + Duration::from_secs(4));
+            assert_eq!(effect, Effect::Jobs(vec![job]));
+            assert_eq!(state.running, Some(job));
+            assert_eq!(state.outcome.as_deref(), Some("Syncing…"));
+            assert!(state.doctor.is_empty(), "{job:?} must clear doctor lines");
+            assert!(!state.status_inflight);
+            assert_eq!(state.next_refresh, deadline);
+            assert_eq!(
+                state.status,
+                StatusLine::Snapshot(snapshot(733, 40, 1_200, &[]))
+            );
+            let shown = render_with(&state, &ALL_ON);
+            assert!(shown.contains(&disabled("Syncing…")));
+            assert!(shown.contains(&item("Sync now", false)), "{job:?}");
+            assert!(shown.contains(&item("Full resync", false)), "{job:?}");
+            assert!(shown.contains(&item("Run doctor", false)), "{job:?}");
+            assert!(shown.contains(&item("Open data folder", true)), "{job:?}");
+            assert_eq!(shown.last(), Some(&item("Quit", true)));
+            assert!(shown.contains(&disabled(
+                "Last sync 12 min ago · 40 chats · 1,200 messages"
+            )));
+        };
+        check(TrayState::sync_now, Job::Sync);
+        check(TrayState::full_resync, Job::FullSync);
+    }
+
+    #[test]
+    fn sync_requests_are_ignored_while_busy_or_without_a_binary() {
+        let now = Instant::now();
+        let mut busy = ready(now);
+        assert_eq!(busy.sync_now(now), Effect::Jobs(vec![Job::Sync]));
+        let deadline = busy.next_refresh;
+        let again = busy.full_resync(now + Duration::from_secs(1));
+        assert_eq!(again, Effect::Jobs(vec![]));
+        assert_eq!(busy.running, Some(Job::Sync));
+        assert_eq!(busy.outcome.as_deref(), Some("Syncing…"));
+        assert_eq!(busy.next_refresh, deadline);
+        assert_eq!(
+            busy.sync_now(now + Duration::from_secs(2)),
+            Effect::Jobs(vec![])
+        );
+        assert_eq!(busy.running, Some(Job::Sync));
+
+        let mut missing = TrayState::new(now);
+        missing.next_refresh = now + MINUTE;
+        assert_eq!(missing.sync_now(now), Effect::Jobs(vec![]));
+        assert_eq!(missing.full_resync(now), Effect::Jobs(vec![]));
+        assert_eq!(missing.running, None);
+        assert_eq!(missing.outcome, None);
+        assert_eq!(missing.next_refresh, now + MINUTE);
+        assert!(!missing.status_inflight);
+    }
+
+    #[test]
+    fn finished_sync_sets_the_outcome_and_refreshes_status() {
+        let now = Instant::now();
+        let long = "n".repeat(81);
+        let rows = vec![
+            (
+                Outcome::Ok {
+                    stdout: String::new(),
+                },
+                "Sync finished",
+            ),
+            (
+                Outcome::Ok {
+                    stdout: "error: ignored".to_string(),
+                },
+                "Sync finished",
+            ),
+            (
+                Outcome::Ok {
+                    stdout: status_json(),
+                },
+                "Sync finished",
+            ),
+            (Outcome::Busy, "Sync already running"),
+            (Outcome::NotBuilt, "Index not built"),
+            (Outcome::NotFound, "wame not found"),
+            (
+                Outcome::Failed {
+                    line: "disk full".to_string(),
+                },
+                "disk full",
+            ),
+            (
+                Outcome::Failed {
+                    line: String::new(),
+                },
+                "wame failed",
+            ),
+            (
+                Outcome::Failed {
+                    line: "error: still has the prefix".to_string(),
+                },
+                "error: still has the prefix",
+            ),
+            (
+                Outcome::Failed {
+                    line: "índice dañado".to_string(),
+                },
+                "índice dañado",
+            ),
+            (Outcome::Failed { line: long.clone() }, long.as_str()),
+            (Outcome::Unexpected, "Unexpected output from wame"),
+        ];
+        for (outcome, phrase) in &rows {
+            let check = |start: fn(&mut TrayState, Instant) -> Effect, job: Job| {
+                let mut state = ready(now);
+                let deadline = state.next_refresh;
+                assert_eq!(start(&mut state, now), Effect::Jobs(vec![job]), "{phrase}");
+                let effect = state.sync_done(now + Duration::from_secs(2), outcome);
+                assert_eq!(effect, Effect::Jobs(vec![Job::Status]), "{job:?} {phrase}");
+                assert_eq!(state.running, None, "{job:?} {phrase}");
+                assert_eq!(state.outcome.as_deref(), Some(*phrase), "{job:?}");
+                assert!(state.status_inflight, "{job:?} {phrase}");
+                assert_eq!(state.next_refresh, deadline, "{job:?} {phrase}");
+                assert_eq!(
+                    state.status,
+                    StatusLine::Snapshot(snapshot(733, 40, 1_200, &[])),
+                    "{phrase} must not replace the status row"
+                );
+                assert!(
+                    render_with(&state, &ALL_ON).contains(&disabled(phrase)),
+                    "{phrase}"
+                );
+                let refreshed = state.status_done(now + Duration::from_secs(3), &Outcome::NotBuilt);
+                assert_eq!(refreshed, Effect::Jobs(vec![]));
+                assert_eq!(state.outcome.as_deref(), Some(*phrase));
+                assert_eq!(state.status, StatusLine::NotBuilt);
+                assert!(!state.status_inflight);
+                assert_eq!(state.next_refresh, deadline);
+            };
+            check(TrayState::sync_now, Job::Sync);
+            check(TrayState::full_resync, Job::FullSync);
+        }
+    }
+
+    #[test]
+    fn failure_line_persists_across_refresh_ticks_until_the_next_user_action() {
+        let now = Instant::now();
+        let failure = "schema is older than this version";
+        let check = |start: fn(&mut TrayState, Instant) -> Effect,
+                     next_action: fn(&mut TrayState, Instant) -> Effect,
+                     job: Job| {
+            let mut state = ready(now);
+            let deadline = state.next_refresh;
+            assert_eq!(
+                start(&mut state, now + Duration::from_secs(1)),
+                Effect::Jobs(vec![job])
+            );
+            let finished = state.sync_done(
+                now + Duration::from_secs(9),
+                &Outcome::Failed {
+                    line: failure.to_string(),
+                },
+            );
+            assert_eq!(finished, Effect::Jobs(vec![Job::Status]));
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+            assert_eq!(state.running, None);
+            assert!(state.status_inflight);
+            assert_eq!(state.next_refresh, deadline);
+
+            let early = state.refresh_tick(now + Duration::from_secs(12));
+            assert_eq!(early, Effect::Jobs(vec![]));
+            assert_eq!(state.next_refresh, deadline);
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+
+            let skipped = state.refresh_tick(deadline);
+            assert_eq!(skipped, Effect::Jobs(vec![]));
+            assert_eq!(state.next_refresh, deadline + MINUTE);
+            assert!(state.status_inflight);
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+
+            assert_eq!(state.quit(deadline + Duration::from_secs(1)), Effect::Exit);
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+            assert_eq!(state.next_refresh, deadline + MINUTE);
+
+            let refreshed = state.status_done(
+                deadline + Duration::from_secs(2),
+                &Outcome::Ok {
+                    stdout: status_json(),
+                },
+            );
+            assert_eq!(refreshed, Effect::Jobs(vec![]));
+            assert!(!state.status_inflight);
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+            assert_eq!(
+                render(&state)[0],
+                disabled("Last sync 12 min ago · 40 chats · 1,200 messages · 1 warnings")
+            );
+            assert!(render(&state).contains(&disabled(failure)));
+            assert!(render(&state).contains(&item("Sync now", true)));
+
+            let still_early = state.refresh_tick(deadline + Duration::from_secs(30));
+            assert_eq!(still_early, Effect::Jobs(vec![]));
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+            assert_eq!(state.next_refresh, deadline + MINUTE);
+
+            let due = state.refresh_tick(deadline + MINUTE);
+            assert_eq!(due, Effect::Jobs(vec![Job::Status]));
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+            let after_due = state.status_done(deadline + MINUTE, &Outcome::NotBuilt);
+            assert_eq!(after_due, Effect::Jobs(vec![]));
+            assert_eq!(state.status, StatusLine::NotBuilt);
+            assert_eq!(state.outcome.as_deref(), Some(failure));
+            assert!(render(&state).contains(&disabled("Index not built")));
+            assert!(render(&state).contains(&disabled(failure)));
+
+            state.doctor = vec![Check {
+                name: "layout".to_string(),
+                ok: false,
+                detail: "mismatch".to_string(),
+            }];
+            let started = next_action(&mut state, deadline + MINUTE + Duration::from_secs(5));
+            assert!(
+                matches!(started, Effect::Jobs(jobs) if jobs.len() == 1 && jobs[0] != Job::Status)
+            );
+            assert_eq!(state.outcome.as_deref(), Some("Syncing…"));
+            assert!(state.doctor.is_empty());
+            assert!(render_with(&state, &ALL_ON).contains(&disabled("Syncing…")));
+            assert!(
+                !render_with(&state, &ALL_ON)
+                    .iter()
+                    .any(|line| line == &disabled(failure))
+            );
+        };
+        check(TrayState::sync_now, TrayState::full_resync, Job::Sync);
+        check(TrayState::full_resync, TrayState::sync_now, Job::FullSync);
+    }
+
+    #[test]
+    fn sync_done_is_a_no_op_unless_that_sync_is_running() {
+        let now = Instant::now();
+        for running in [
+            None,
+            Some(Job::Status),
+            Some(Job::Doctor),
+            Some(Job::ConfigPath),
+        ] {
+            let mut state = ready(now);
+            state.running = running;
+            state.outcome = Some("kept".to_string());
+            state.doctor = vec![Check {
+                name: "index".to_string(),
+                ok: false,
+                detail: "empty".to_string(),
+            }];
+            let deadline = state.next_refresh;
+            let effect = state.sync_done(
+                now,
+                &Outcome::Failed {
+                    line: "disk full".to_string(),
+                },
+            );
+            assert_eq!(effect, Effect::Jobs(vec![]), "{running:?}");
+            assert_eq!(state.running, running, "{running:?}");
+            assert_eq!(state.outcome.as_deref(), Some("kept"), "{running:?}");
+            assert!(!state.status_inflight, "{running:?}");
+            assert_eq!(state.next_refresh, deadline);
+            assert_eq!(state.doctor.len(), 1);
+        }
+
+        let mut state = ready(now);
+        assert_eq!(state.sync_now(now), Effect::Jobs(vec![Job::Sync]));
+        state.status_inflight = true;
+        let deadline = state.next_refresh;
+        let effect = state.sync_done(now, &Outcome::NotBuilt);
+        assert_eq!(effect, Effect::Jobs(vec![]));
+        assert!(state.refresh_pending);
+        assert_eq!(state.running, None);
+        assert_eq!(state.outcome.as_deref(), Some("Index not built"));
+        assert!(state.status_inflight);
+        assert_eq!(state.next_refresh, deadline);
+
+        let follow = state.status_done(now, &Outcome::NotBuilt);
+        assert_eq!(follow, Effect::Jobs(vec![Job::Status]));
+        assert!(state.status_inflight);
+        assert!(!state.refresh_pending);
+        assert_eq!(state.outcome.as_deref(), Some("Index not built"));
+        assert_eq!(state.next_refresh, deadline);
+
+        let second = state.status_done(now, &Outcome::NotBuilt);
+        assert_eq!(second, Effect::Jobs(vec![]));
+        assert!(!state.status_inflight);
+        assert!(!state.refresh_pending);
+        assert_eq!(state.outcome.as_deref(), Some("Index not built"));
+        assert_eq!(state.next_refresh, deadline);
+
+        let mut state = ready(now);
+        assert_eq!(state.full_resync(now), Effect::Jobs(vec![Job::FullSync]));
+        state.binary = None;
+        let effect = state.sync_done(
+            now,
+            &Outcome::Ok {
+                stdout: String::new(),
+            },
+        );
+        assert_eq!(effect, Effect::Jobs(vec![]));
+        assert_eq!(state.running, None);
+        assert_eq!(state.outcome.as_deref(), Some("Sync finished"));
+        assert!(!state.status_inflight);
+        assert!(!state.refresh_pending);
+    }
+
+    #[test]
+    fn empty_failure_line_is_wame_failed() {
+        let now = Instant::now();
+        let mut state = ready(now);
+        assert_eq!(state.sync_now(now), Effect::Jobs(vec![Job::Sync]));
+        let effect = state.sync_done(
+            now,
+            &Outcome::Failed {
+                line: String::new(),
+            },
+        );
+        assert_eq!(effect, Effect::Jobs(vec![Job::Status]));
+        assert_eq!(state.outcome.as_deref(), Some("wame failed"));
+        assert!(render(&state).contains(&disabled("wame failed")));
+        assert!(!render(&state).contains(&disabled("")));
     }
 }

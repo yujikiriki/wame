@@ -35,7 +35,9 @@ enum RowKind {
 struct MenuRows {
     kinds: Vec<RowKind>,
     items: Vec<MenuItem>,
-    /// Id of the last item. [`model::render`] always ends with Quit.
+    sync_id: MenuId,
+    full_sync_id: MenuId,
+    /// Id of the Quit item. [`model::render`] always ends with Quit.
     quit_id: MenuId,
 }
 
@@ -142,23 +144,30 @@ impl App {
     }
 
     fn on_menu(&mut self, event: MenuEvent, control_flow: &mut ControlFlow) {
-        let Some(quit_id) = self.rows.as_ref().map(|rows| rows.quit_id.clone()) else {
+        let Some(rows) = self.rows.as_ref() else {
             return;
         };
-        if event.id != quit_id {
-            return;
-        }
+        let sync_id = rows.sync_id.clone();
+        let full_sync_id = rows.full_sync_id.clone();
+        let quit_id = rows.quit_id.clone();
         // Exit leaves a running child alone. Nothing here kills a process.
-        let effect = self.state.quit(Instant::now());
+        let Some(effect) = effect_for_click(
+            &mut self.state,
+            &event.id,
+            &sync_id,
+            &full_sync_id,
+            &quit_id,
+            Instant::now(),
+        ) else {
+            return;
+        };
+        self.sync_menu();
         self.apply(effect, control_flow);
     }
 
     fn on_job(&mut self, job: Job, outcome: Outcome, control_flow: &mut ControlFlow) {
-        let effect = match job {
-            Job::Status => self.state.status_done(Instant::now(), &outcome),
-            // Sync, doctor and Open data folder stay disabled until a later
-            // task wires them. No transition starts those jobs.
-            Job::Sync | Job::FullSync | Job::Doctor | Job::ConfigPath => return,
+        let Some(effect) = effect_for_job(&mut self.state, job, &outcome, Instant::now()) else {
+            return;
         };
         self.sync_menu();
         self.apply(effect, control_flow);
@@ -240,10 +249,63 @@ impl MenuRows {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ActionSlot {
+    Sync,
+    FullSync,
+    Quit,
+}
+
+/// Which labelled row a click can start. Doctor and Open data folder are
+/// not slots yet.
+fn action_slot(label: &str) -> Option<ActionSlot> {
+    match label {
+        "Sync now" => Some(ActionSlot::Sync),
+        "Full resync" => Some(ActionSlot::FullSync),
+        "Quit" => Some(ActionSlot::Quit),
+        _ => None,
+    }
+}
+
+fn effect_for_click(
+    state: &mut model::TrayState,
+    click: &MenuId,
+    sync_id: &MenuId,
+    full_sync_id: &MenuId,
+    quit_id: &MenuId,
+    now: Instant,
+) -> Option<Effect> {
+    if click == quit_id {
+        Some(state.quit(now))
+    } else if click == sync_id {
+        Some(state.sync_now(now))
+    } else if click == full_sync_id {
+        Some(state.full_resync(now))
+    } else {
+        None
+    }
+}
+
+/// `None` for Doctor and Open data folder, which are still unwired.
+fn effect_for_job(
+    state: &mut model::TrayState,
+    job: Job,
+    outcome: &Outcome,
+    now: Instant,
+) -> Option<Effect> {
+    match job {
+        Job::Status => Some(state.status_done(now, outcome)),
+        Job::Sync | Job::FullSync => Some(state.sync_done(now, outcome)),
+        Job::Doctor | Job::ConfigPath => None,
+    }
+}
+
 fn menu_from(lines: &[model::Line]) -> (Menu, MenuRows) {
     let menu = Menu::new();
     let mut kinds = Vec::with_capacity(lines.len());
     let mut items = Vec::new();
+    let mut sync_id = None;
+    let mut full_sync_id = None;
     let mut quit_id = None;
     for line in lines {
         match line {
@@ -254,20 +316,26 @@ fn menu_from(lines: &[model::Line]) -> (Menu, MenuRows) {
             }
             model::Line::Item { text, enabled } => {
                 let item = MenuItem::new(text, *enabled, None);
-                quit_id = Some(item.id().clone());
+                match action_slot(text) {
+                    Some(ActionSlot::Sync) => sync_id = Some(item.id().clone()),
+                    Some(ActionSlot::FullSync) => full_sync_id = Some(item.id().clone()),
+                    Some(ActionSlot::Quit) => quit_id = Some(item.id().clone()),
+                    None => {}
+                }
                 append(&menu, &item);
                 kinds.push(RowKind::Item);
                 items.push(item);
             }
         }
     }
-    let quit_id = quit_id.unwrap_or_else(|| panic!("menu has no Quit item"));
     (
         menu,
         MenuRows {
             kinds,
             items,
-            quit_id,
+            sync_id: sync_id.expect("menu has no Sync now item"),
+            full_sync_id: full_sync_id.expect("menu has no Full resync item"),
+            quit_id: quit_id.expect("menu has no Quit item"),
         },
     )
 }
@@ -280,10 +348,18 @@ fn append(menu: &Menu, item: &impl tray_icon::menu::IsMenuItem) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use tao::platform::macos::ActivationPolicy as TaoActivationPolicy;
 
-    use super::{RowKind, UserEvent, same_row_layout, tao_activation_policy};
-    use wame_tray::model::{ActivationPolicy, Line, TrayConfig};
+    use tray_icon::menu::MenuId;
+
+    use super::{
+        ActionSlot, RowKind, UserEvent, action_slot, effect_for_click, effect_for_job,
+        same_row_layout, tao_activation_policy,
+    };
+    use wame_tray::model::{ActivationPolicy, Effect, Line, TrayConfig, TrayState};
+    use wame_tray::runner::{Job, Outcome};
 
     #[test]
     fn tao_policy_follows_tray_config() {
@@ -337,5 +413,127 @@ mod tests {
     fn user_event_is_send() {
         fn assert_send<T: Send>() {}
         assert_send::<UserEvent>();
+    }
+
+    #[test]
+    fn rendered_sync_labels_are_the_click_slots() {
+        assert_eq!(action_slot("Sync now"), Some(ActionSlot::Sync));
+        assert_eq!(action_slot("Full resync"), Some(ActionSlot::FullSync));
+        assert_eq!(action_slot("Quit"), Some(ActionSlot::Quit));
+        for label in [
+            "Run doctor",
+            "Open data folder",
+            "Syncing…",
+            "Sync finished",
+            "",
+        ] {
+            assert_eq!(action_slot(label), None, "{label}");
+        }
+
+        let now = Instant::now();
+        let mut state = TrayState::new(now);
+        state.binary = Some(std::path::PathBuf::from("/usr/local/bin/wame"));
+        state.status = wame_tray::model::StatusLine::NotBuilt;
+        let lines = wame_tray::model::render(&state);
+        let slots: Vec<_> = lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Item { text, enabled } => action_slot(text).map(|slot| (slot, *enabled)),
+                Line::Separator => None,
+            })
+            .collect();
+        assert_eq!(
+            slots,
+            vec![
+                (ActionSlot::Sync, true),
+                (ActionSlot::FullSync, true),
+                (ActionSlot::Quit, true),
+            ]
+        );
+    }
+
+    #[test]
+    fn sync_clicks_and_job_results_use_the_sync_transitions() {
+        let now = Instant::now();
+        let sync_id = MenuId::new("sync-now");
+        let full_id = MenuId::new("full-resync");
+        let quit_id = MenuId::new("quit");
+        let doctor_id = MenuId::new("run-doctor");
+        let binary = std::path::PathBuf::from("/usr/local/bin/wame");
+
+        let mut state = TrayState::new(now);
+        state.binary = Some(binary.clone());
+        let effect = effect_for_click(&mut state, &sync_id, &sync_id, &full_id, &quit_id, now);
+        assert_eq!(effect, Some(Effect::Jobs(vec![Job::Sync])));
+        assert_eq!(state.outcome.as_deref(), Some("Syncing…"));
+        assert_eq!(state.running, Some(Job::Sync));
+
+        let ignored = effect_for_click(
+            &mut state,
+            &full_id,
+            &sync_id,
+            &full_id,
+            &quit_id,
+            now + std::time::Duration::from_secs(1),
+        );
+        assert_eq!(ignored, Some(Effect::Jobs(vec![])));
+        assert_eq!(state.running, Some(Job::Sync));
+
+        let done = effect_for_job(
+            &mut state,
+            Job::Sync,
+            &Outcome::Busy,
+            now + std::time::Duration::from_secs(2),
+        );
+        assert_eq!(done, Some(Effect::Jobs(vec![Job::Status])));
+        assert_eq!(state.outcome.as_deref(), Some("Sync already running"));
+        assert_eq!(state.running, None);
+
+        let mut state = TrayState::new(now);
+        state.binary = Some(binary);
+        let effect = effect_for_click(&mut state, &full_id, &sync_id, &full_id, &quit_id, now);
+        assert_eq!(effect, Some(Effect::Jobs(vec![Job::FullSync])));
+        let finished = effect_for_job(
+            &mut state,
+            Job::FullSync,
+            &Outcome::Failed {
+                line: "disk full".to_string(),
+            },
+            now,
+        );
+        assert_eq!(finished, Some(Effect::Jobs(vec![Job::Status])));
+        assert_eq!(state.outcome.as_deref(), Some("disk full"));
+
+        assert_eq!(
+            effect_for_click(&mut state, &quit_id, &sync_id, &full_id, &quit_id, now),
+            Some(Effect::Exit)
+        );
+        assert_eq!(state.outcome.as_deref(), Some("disk full"));
+        assert_eq!(
+            effect_for_click(&mut state, &doctor_id, &sync_id, &full_id, &quit_id, now),
+            None
+        );
+        assert_eq!(
+            effect_for_job(
+                &mut state,
+                Job::Doctor,
+                &Outcome::Ok {
+                    stdout: String::new(),
+                },
+                now,
+            ),
+            None
+        );
+        assert_eq!(
+            effect_for_job(
+                &mut state,
+                Job::ConfigPath,
+                &Outcome::Ok {
+                    stdout: "/tmp/wame".to_string(),
+                },
+                now,
+            ),
+            None
+        );
     }
 }
