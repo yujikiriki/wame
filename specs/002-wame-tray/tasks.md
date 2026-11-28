@@ -80,8 +80,8 @@ quickstart §2.
   - Tests:
     - New `crates/wame/tests/cli_status.rs`, reusing the helpers that `crates/wame/tests/cli_query.rs` uses. Cover: a missing index and a zero-length `index.db` (exit 1, exact `NOT_BUILT` text); the human output after `sync --full` (every line, counts matching the fixture, ages bucketed); an `insta` JSON snapshot of `status --json` with the volatile values redacted, whose key set equals the keys of `serde_json::to_value(types::SyncStatus { .. })` built in the test (the same type the MCP tool returns); an old schema version (exact `OLD_INDEX` text).
     - In `crates/wame/tests/cli_help.rs`, add `status` to `COMMANDS` and assert that `status --help` lists `--json` (FR-010, FR-011, FR-012).
-- [ ] T008 [P] [US2] Pin the busy message: in `crates/wame/tests/cli_sync.rs`, add a test that creates the app dir with `wame::cli::paths::create_app_dir_in`, opens `index.lock` there and holds it with `File::try_lock` in the test process, runs `wame sync`, and asserts a non-zero exit and that stderr contains `another sync is running` (FR-013).
-- [ ] T009 [P] [US2] Document the command: add a `status` section and the usage line to `specs/001-whatsapp-mcp-server/contracts/cli.md`, matching `specs/002-wame-tray/contracts/cli-status.md` (FR-041).
+- [X] T008 [P] [US2] Pin the busy message: in `crates/wame/tests/cli_sync.rs`, add a test that creates the app dir with `wame::cli::paths::create_app_dir_in`, opens `index.lock` there and holds it with `File::try_lock` in the test process, runs `wame sync`, and asserts a non-zero exit and that stderr contains `another sync is running` (FR-013).
+- [X] T009 [P] [US2] Document the command: add a `status` section and the usage line to `specs/001-whatsapp-mcp-server/contracts/cli.md`, matching `specs/002-wame-tray/contracts/cli-status.md` (FR-041).
 
 **Checkpoint**: `wame status --json` is the tray's contract and is pinned by tests.
 
