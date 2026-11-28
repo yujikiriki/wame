@@ -352,7 +352,7 @@ impl Server {
         let params = params.0;
         let args = serde_json::to_value(&params).unwrap_or(Value::Null);
         let path = self.index_path.clone();
-        let outcome = tokio::task::spawn_blocking(move || run_status(&path)).await;
+        let outcome = tokio::task::spawn_blocking(move || sync_status(&path)).await;
         let outcome = match outcome {
             Ok(result) => result,
             Err(_) => Err(QUERY_FAILED.to_string()),
@@ -1601,7 +1601,7 @@ fn convert_group(group: stats::Group) -> types::StatsGroup {
     }
 }
 
-fn run_status(path: &Path) -> Result<types::SyncStatus, String> {
+pub fn sync_status(path: &Path) -> Result<types::SyncStatus, String> {
     let conn = open_read_only(path)?;
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let status = status::get(&conn, now).map_err(status_error)?;

@@ -1,12 +1,12 @@
 use assert_cmd::Command;
 use tempfile::TempDir;
 
-const COMMANDS: [&str; 8] = [
-    "doctor", "sync", "serve", "install", "chats", "search", "config", "purge",
+const COMMANDS: [&str; 9] = [
+    "doctor", "sync", "serve", "install", "chats", "search", "config", "purge", "status",
 ];
 
 #[test]
-fn help_lists_eight_commands() {
+fn help_lists_every_command() {
     let home = TempDir::new().expect("temp home");
     let stdout = help_stdout(&home, &["--help"]);
     let listed = commands_in_help(&stdout);
@@ -39,6 +39,7 @@ fn subcommand_help_lists_contract_flags() {
         ),
         (&["config", "--help"], &["--path"]),
         (&["purge", "--help"], &["--yes"]),
+        (&["status", "--help"], &["--json"]),
     ];
     for (args, needles) in cases {
         let stdout = help_stdout(&home, args);

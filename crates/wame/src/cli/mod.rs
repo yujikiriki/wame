@@ -9,6 +9,7 @@ pub mod paths;
 pub mod purge;
 pub mod query;
 pub mod serve;
+pub mod status;
 pub mod sync;
 
 #[derive(Parser)]
@@ -90,6 +91,12 @@ pub enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Print the last sync time, the message span, and the index counts.
+    Status {
+        /// Print one JSON object instead of text lines.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub fn run(cli: Cli) -> Result<()> {
@@ -124,5 +131,6 @@ pub fn run(cli: Cli) -> Result<()> {
         }),
         Command::Config { path } => config_cmd::run(config_cmd::Args { path }),
         Command::Purge { yes } => purge::run(purge::Args { yes }),
+        Command::Status { json } => status::run(status::Args { json }),
     }
 }
