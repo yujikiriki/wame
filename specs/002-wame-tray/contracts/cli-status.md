@@ -38,7 +38,7 @@ An insta snapshot test pins the key set and the key order. The test redacts the 
 
 ## Errors (stderr, exit 1, both forms)
 
-| Condition | stderr (exact text, after the usual `error: ` prefix from `main`) |
+| Condition | stderr (the whole line, exactly; `main` prints the error with no prefix) |
 |---|---|
 | `index.db` is missing or zero-length, or `meta.last_sync_unix` is absent | `The index has not been built yet. Run: wame sync` |
 | older schema version | the existing `OLD_INDEX` text |

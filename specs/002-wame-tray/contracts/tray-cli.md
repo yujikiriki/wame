@@ -15,8 +15,8 @@ Matching on stderr is substring-based and case-sensitive:
 
 - `another sync is running` → **Busy**. Pinned by FR-013's test in `crates/wame/tests/cli_sync.rs`.
 - `The index has not been built yet` → **NotBuilt**. Pinned by `cli_status.rs`.
-- Otherwise, a non-zero exit → **Failed**: the first non-empty stderr line, with the leading
-  `error: ` removed, at most 80 characters.
+- Otherwise, a non-zero exit → **Failed**: the first non-empty stderr line, with a leading
+  `error: ` removed if present (wame prints none today), at most 80 characters.
 
 **Locating the binary**:
 1. `WAME_BIN`, if set and the file exists.
