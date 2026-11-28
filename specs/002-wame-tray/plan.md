@@ -124,6 +124,7 @@ scripts/gate.sh              # fmt --all, clippy --workspace, test --workspace, 
 crates/
 ├── wame/                    # moved: src/ tests/ benches/ examples/ Cargo.toml
 │   ├── src/cli/status.rs    # NEW: wame status [--json]
+│   ├── src/cli/index_file.rs # NEW (T024): index-file checks shared by status and query
 │   ├── src/cli/mod.rs       # + Command::Status
 │   ├── src/mcp/server.rs    # run_status → pub fn sync_status
 │   ├── tests/cli_status.rs  # NEW
