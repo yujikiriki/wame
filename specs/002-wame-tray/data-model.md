@@ -45,6 +45,7 @@ running:     Option<Job>                   # Some → busy
 outcome:     Option<OutcomeLine>           # None before the first user action
 doctor:      Vec<Check>                    # failures shown under the outcome line; cleared when a new action starts
 next_refresh: Instant
+status_inflight: bool                      # a Status job is running; never start a second one (review of T014)
 ```
 
 ### Transitions
@@ -52,13 +53,14 @@ next_refresh: Instant
 | Event | Precondition | Effect |
 |---|---|---|
 | Start | — | `binary = locate(...)`. If `None`: status = NotFound and every action disabled. Otherwise run `Status` (not user-visible: `running` stays `None`, it doesn't block actions), and `next_refresh = now + 60s`. |
-| Refresh tick (`now >= next_refresh`) | `running == None` | run `Status`; `next_refresh = now + 60s` |
+| Refresh tick (`now >= next_refresh`) | `running == None` and `!status_inflight` | run `Status` and set `status_inflight`; `next_refresh = now + 60s` |
+| Refresh tick | `status_inflight` | skip; `next_refresh = now + 60s` |
 | Refresh tick | `running == Some(_)` | skip; `next_refresh = now + 60s` (FR-025) |
 | User: Sync / FullSync / Doctor | `running == None` and the binary is present | `running = Some(job)`, outcome = "Syncing…" or "Running doctor…", doctor cleared, items disabled |
 | User: same | `running == Some(_)` | ignored (the items are disabled anyway) |
 | Job done (Sync/FullSync) | — | `running = None`; outcome from the Outcome (Ok → "Sync finished", Busy → "Sync already running", NotBuilt → "Index not built", Failed → the line); then an immediate `Status` refresh |
 | Job done (Doctor) | — | `running = None`; outcome = the summary; `doctor` = the failures; refresh |
-| Status done | — | status = Snapshot, NotBuilt, NotFound, Unexpected or Error(line). `outcome` is untouched (clarify Q2). |
+| Status done | — | `status_inflight = false`; status = Snapshot, NotBuilt, NotFound, Unexpected or Error(line). `outcome` is untouched (clarify Q2). |
 | User: Open data folder | the binary is present | run `ConfigPath` in the background; on Ok, run `open <parent>` (the only non-wame process; it opens Finder and writes nothing) |
 | User: Quit | — | exit the event loop. A running child is not killed (FR-030). |
 
