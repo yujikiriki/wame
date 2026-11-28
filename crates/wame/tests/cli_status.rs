@@ -21,6 +21,7 @@ use time::{OffsetDateTime, UtcOffset};
 
 const NOT_BUILT: &str = "The index has not been built yet. Run: wame sync";
 const OLD_INDEX: &str = "The index format is older than this version. Run: wame sync --full";
+const READ_FAILED: &str = "The index could not be read. Run: wame sync";
 /// Seconds from the Unix epoch to the Cocoa epoch, both UTC.
 const COCOA_UNIX_OFFSET: f64 = 978_307_200.0;
 
@@ -53,6 +54,21 @@ fn empty_index_exits_with_not_built() {
         let ran = run(home.path(), &args);
         assert_eq!(ran.code, 1, "stderr:\n{}", ran.stderr);
         assert_eq!(ran.stderr.trim(), NOT_BUILT);
+        assert!(ran.stdout.is_empty(), "stdout:\n{}", ran.stdout);
+    }
+}
+
+#[test]
+fn unreadable_index_metadata_exits_with_read_failed() {
+    let home = TempDir::new().expect("home");
+    let app = wame::cli::paths::app_dir_in(home.path());
+    fs::create_dir_all(app.parent().expect("Application Support")).expect("parents");
+    fs::write(&app, b"not a directory").expect("app dir as a file");
+
+    for args in [vec!["status"], vec!["status", "--json"]] {
+        let ran = run(home.path(), &args);
+        assert_eq!(ran.code, 1, "stderr:\n{}", ran.stderr);
+        assert_eq!(ran.stderr, format!("{READ_FAILED}\n"));
         assert!(ran.stdout.is_empty(), "stdout:\n{}", ran.stdout);
     }
 }

@@ -16,7 +16,9 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> Result<()> {
-    let path = index_file::built_index_path()?;
+    // contracts/cli-status.md: an unreadable index is READ_FAILED. chats and
+    // search keep index_file::unreadable through built_index_path.
+    let path = index_file::built_index_path_with(|_| crate::mcp::server::READ_FAILED.to_string())?;
     let status = match sync_status(&path) {
         Ok(status) => status,
         Err(msg) => bail!("{msg}"),
