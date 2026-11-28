@@ -94,7 +94,7 @@ FR-032).
 
 **Independent Test**: `cargo test -p wame-tray`, plus quickstart §4 steps 1, 2 and 8 (owner).
 
-- [ ] T010 [P] [US1] Implement `crates/wame-tray/src/locate.rs`: a pure `locate(override_bin: Option<&OsStr>, exe: &Path, path_var: Option<&OsStr>, exists: impl Fn(&Path) -> bool) -> Option<PathBuf>`, in the order `WAME_BIN`, then the sibling `wame` of `exe`, then the first `wame` on `PATH` (research.md T6). Unit tests: each source wins over the later ones, a non-existent override falls through, an empty PATH works, and nothing found gives `None` (FR-022).
+- [X] T010 [P] [US1] Implement `crates/wame-tray/src/locate.rs`: a pure `locate(override_bin: Option<&OsStr>, exe: &Path, path_var: Option<&OsStr>, exists: impl Fn(&Path) -> bool) -> Option<PathBuf>`, in the order `WAME_BIN`, then the sibling `wame` of `exe`, then the first `wame` on `PATH` (research.md T6). Unit tests: each source wins over the later ones, a non-existent override falls through, an empty PATH works, and nothing found gives `None` (FR-022).
 - [ ] T011 [P] [US1] Implement `crates/wame-tray/src/parse.rs`, all pure:
   - `parse_status(stdout) -> Result<StatusSnapshot, ()>` for data-model.md `StatusSnapshot.index_age_seconds`, `.chats`, `.messages`, `.warnings`. Unknown fields are ignored.
   - `classify(exit_ok, stderr) -> Option<Failure>`, mapping to data-model.md `Outcome` Busy, NotBuilt and Failed (first non-empty stderr line, `error: ` stripped, at most 80 characters) per `contracts/tray-cli.md`.
@@ -102,7 +102,7 @@ FR-032).
   - `format_count(n)`, with thousands separators.
   - `parse_doctor(stdout) -> Vec<Check>` for data-model.md `DoctorReport` (`Check.name`, `.ok`, `.detail`), using `split_once`, with no regex. The readable FAIL detail is replaced by the advice in research.md T8.
   - Unit tests for every branch, including the bucket boundaries 59/60/3599/3600/86399/86400, 0 and 1,234,567, unparseable JSON, and unknown doctor lines (FR-024, FR-027, FR-028).
-- [ ] T012 [P] [US1] Implement `crates/wame-tray/src/icon.rs`: a pure `glyph() -> Vec<u8>` giving a 36×36 RGBA template image (a speech bubble or "w" mark, black, with alpha coverage) (research.md T5). Unit tests: the length is 36·36·4, every RGB byte is 0, and the alpha covers more than 10% and less than 90% of the pixels (FR-032).
+- [X] T012 [P] [US1] Implement `crates/wame-tray/src/icon.rs`: a pure `glyph() -> Vec<u8>` giving a 36×36 RGBA template image (a speech bubble or "w" mark, black, with alpha coverage) (research.md T5). Unit tests: the length is 36·36·4, every RGB byte is 0, and the alpha covers more than 10% and less than 90% of the pixels (FR-032).
 - [ ] T013 [US1] Implement `crates/wame-tray/src/runner.rs`:
   - The `Job` enum from data-model.md (`Status`, `Sync`, `FullSync`, `Doctor`, `ConfigPath`), with `fn args(&self) -> &'static [&'static str]`.
   - `run(bin: &Path, job: Job) -> Outcome`. It spawns with `stdin(Stdio::null())`, captures stdout and stderr, maps a spawn `NotFound` to `Outcome::NotFound`, and otherwise uses `parse::classify`.
