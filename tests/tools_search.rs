@@ -305,6 +305,7 @@ async fn server_instructions_and_tool_descriptions() {
             "get_chat_messages",
             "get_message_context",
             "get_stats",
+            "get_sync_status",
             "list_chats",
             "list_contacts",
             "search_messages",
@@ -1033,7 +1034,14 @@ fn stdio_smoke_exits_when_stdin_closes() {
         drop(conn);
         let audit = File::create(dir.path().join("audit.jsonl")).expect("audit");
         let server = Server::new(path, wide_limits(), audit, false);
-        wa_mcp::mcp::serve(server).expect("serve");
+        wa_mcp::mcp::serve(
+            server,
+            wa_mcp::mcp::Startup {
+                stale_after_minutes: 10,
+                source_readable: false,
+            },
+        )
+        .expect("serve");
         return;
     }
 

@@ -112,6 +112,7 @@ fn serve_speaks_jsonrpc_for_both_tools_and_audits_from_config() {
             "get_chat_messages",
             "get_message_context",
             "get_stats",
+            "get_sync_status",
             "list_chats",
             "list_contacts",
             "search_messages",
