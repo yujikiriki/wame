@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/wame"]
+members = ["crates/wame", "crates/wame-tray"]
 default-members = ["crates/wame"]
 resolver = "3"
 
