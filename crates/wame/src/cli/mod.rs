@@ -4,6 +4,7 @@ use clap::{Parser, Subcommand};
 pub mod config;
 pub mod config_cmd;
 pub mod doctor;
+pub(crate) mod index_file;
 pub mod install;
 pub mod paths;
 pub mod purge;
