@@ -103,7 +103,7 @@ FR-032).
   - `parse_doctor(stdout) -> Vec<Check>` for data-model.md `DoctorReport` (`Check.name`, `.ok`, `.detail`), using `split_once`, with no regex. The readable FAIL detail is replaced by the advice in research.md T8.
   - Unit tests for every branch, including the bucket boundaries 59/60/3599/3600/86399/86400, 0 and 1,234,567, unparseable JSON, and unknown doctor lines (FR-024, FR-027, FR-028).
 - [X] T012 [P] [US1] Implement `crates/wame-tray/src/icon.rs`: a pure `glyph() -> Vec<u8>` giving a 36×36 RGBA template image (a speech bubble or "w" mark, black, with alpha coverage) (research.md T5). Unit tests: the length is 36·36·4, every RGB byte is 0, and the alpha covers more than 10% and less than 90% of the pixels (FR-032).
-- [ ] T013 [US1] Implement `crates/wame-tray/src/runner.rs`:
+- [X] T013 [US1] Implement `crates/wame-tray/src/runner.rs`:
   - The `Job` enum from data-model.md (`Status`, `Sync`, `FullSync`, `Doctor`, `ConfigPath`), with `fn args(&self) -> &'static [&'static str]`.
   - `run(bin: &Path, job: Job) -> Outcome`. It spawns with `stdin(Stdio::null())`, captures stdout and stderr, maps a spawn `NotFound` to `Outcome::NotFound`, and otherwise uses `parse::classify`.
   - Tests:
