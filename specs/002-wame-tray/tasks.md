@@ -127,7 +127,7 @@ FR-032).
   - `TrayConfig::default()` has policy Accessory, autosave `dev.wame.tray`, templated `true`, size 36 and scale 2.0 (FR-020, FR-023, FR-024, FR-025, FR-026, FR-032, FR-033).
 
   Depends on T011 and T013.
-- [ ] T015 [US1] Implement `crates/wame-tray/src/main.rs` as glue only (research.md T4):
+- [X] T015 [US1] Implement `crates/wame-tray/src/main.rs` as glue only (research.md T4):
   - Build `EventLoopBuilder::<UserEvent>::with_user_event()` and set the activation policy from `TrayConfig`.
   - At `StartCause::Init`, build the tray with `with_icon_templated`, `with_autosave_name` and `Icon::from_rgba_with_scale`, taking every value from `model::TrayConfig` (no literals), and the menu from `model::render`.
   - Create no window.
