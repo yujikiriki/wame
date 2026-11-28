@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Four gate commands, in order (quickstart.md, research.md R21).
+# Four gate commands, in order (specs/002-wame-tray quickstart §1, FR-004, FR-005).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-cargo deny check bans
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check bans licenses
