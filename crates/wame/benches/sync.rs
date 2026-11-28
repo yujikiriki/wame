@@ -7,7 +7,7 @@
 //! newest of those rows. Copying the baseline index is outside the timed
 //! section. The re-read window is [`wame::cli::config::Index`]'s default.
 //! Criterion uses flat sampling; each recorded duration is one call. Scratch
-//! directories live under `target/`.
+//! directories live under `CARGO_TARGET_TMPDIR`.
 
 #[allow(dead_code)]
 #[path = "../tests/support/mod.rs"]
@@ -198,7 +198,7 @@ fn prepare() -> Prepared {
 }
 
 fn scratch() -> tempfile::TempDir {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/t045-scratch");
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("t045-scratch");
     std::fs::create_dir_all(&root).expect("scratch parent");
     tempfile::TempDir::new_in(root).expect("scratch directory")
 }
