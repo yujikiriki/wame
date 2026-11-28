@@ -73,7 +73,7 @@ tray story depends on it.
 **Independent Test**: `cargo test -p wame --test cli_status --test cli_sync --test cli_help`, plus
 quickstart §2.
 
-- [ ] T007 [US2] Implement `wame status [--json]`:
+- [X] T007 [US2] Implement `wame status [--json]`:
   - In `crates/wame/src/mcp/server.rs`, rename `run_status` to `pub fn sync_status(path: &Path) -> Result<types::SyncStatus, String>` and update its caller. Behaviour is unchanged.
   - Add `crates/wame/src/cli/status.rs`. It uses the index-missing and zero-length check from `crates/wame/src/cli/query.rs` (~lines 105-118), then calls `sync_status`. It prints the human lines or one JSON line per `contracts/cli-status.md`, and turns errors into `bail!(msg)`.
   - Add `Command::Status { #[arg(long)] json: bool }` and its dispatch in `crates/wame/src/cli/mod.rs`.
