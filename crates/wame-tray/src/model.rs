@@ -7,10 +7,9 @@
 //! [`TrayState::open_data_folder`], [`TrayState::config_path_done`]
 //! and [`TrayState::quit`]. Each takes the loop's clock and returns an [`Effect`]:
 //! jobs for a worker thread, or exit. None of them spawn a process, write a
-//! file, or open a network connection. [`WIRED`] enables Sync now, Full
-//! resync, Run doctor and Open data folder.
-//! [`render_with`] takes an explicit [`Wired`]
-//! so the enablement formula can be tested with other flag combinations.
+//! file, or open a network connection. [`render`] enables Sync now, Full
+//! resync and Run doctor when nothing is running and a binary is present,
+//! and Open data folder when a binary is present. Quit stays enabled.
 //! A status read sets `status_inflight` so a later tick cannot start a second one.
 //! A sync or doctor run that finishes during that read sets `refresh_pending`, and the
 //! returning status read starts one more.
@@ -318,40 +317,13 @@ impl TrayState {
     }
 }
 
-/// Which action rows a later task has connected to a worker.
-///
-/// T017 sets [`Wired::sync`] (Sync now and Full resync), T018 sets
-/// [`Wired::doctor`], and [`Wired::open_folder`] is set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Wired {
-    pub sync: bool,
-    pub doctor: bool,
-    pub open_folder: bool,
-}
-
-/// The flags this task ships. Sync now, Full resync, Run doctor and Open
-/// data folder are connected.
-pub const WIRED: Wired = Wired {
-    sync: true,
-    doctor: true,
-    open_folder: true,
-};
-
-/// Menu rows for [`WIRED`]. Sync now, Full resync and Run doctor follow the
-/// idle-with-binary rule. Open data folder is enabled when a binary is
-/// present. Quit is enabled.
-pub fn render(state: &TrayState) -> Vec<Line> {
-    render_with(state, &WIRED)
-}
-
 /// Menu rows in spec FR-023 order, with the separators from data-model.md.
 ///
-/// `Sync now` and `Full resync` are enabled when `wired.sync` is set, nothing
-/// is running, and a binary is present. `Run doctor` uses `wired.doctor` the
-/// same way. `Open data folder` is enabled when `wired.open_folder` is set
-/// and a binary is present, including while another job runs. Quit is always
+/// `Sync now`, `Full resync` and `Run doctor` are enabled when nothing is
+/// running and a binary is present. `Open data folder` is enabled when a
+/// binary is present, including while another job runs. Quit is always
 /// enabled. The outcome row is omitted until `outcome` is `Some`.
-pub fn render_with(state: &TrayState, wired: &Wired) -> Vec<Line> {
+pub fn render(state: &TrayState) -> Vec<Line> {
     let mut lines = Vec::with_capacity(8 + state.doctor.len());
     lines.push(item(status_text(&state.status), false));
     if let Some(outcome) = &state.outcome {
@@ -363,15 +335,12 @@ pub fn render_with(state: &TrayState, wired: &Wired) -> Vec<Line> {
         }
     }
     let idle_with_binary = state.running.is_none() && state.binary.is_some();
-    let sync_enabled = wired.sync && idle_with_binary;
-    let doctor_enabled = wired.doctor && idle_with_binary;
-    let open_enabled = wired.open_folder && state.binary.is_some();
     lines.push(Line::Separator);
-    lines.push(item("Sync now", sync_enabled));
-    lines.push(item("Full resync", sync_enabled));
-    lines.push(item("Run doctor", doctor_enabled));
+    lines.push(item("Sync now", idle_with_binary));
+    lines.push(item("Full resync", idle_with_binary));
+    lines.push(item("Run doctor", idle_with_binary));
     lines.push(Line::Separator);
-    lines.push(item("Open data folder", open_enabled));
+    lines.push(item("Open data folder", state.binary.is_some()));
     lines.push(item("Quit", true));
     lines
 }
@@ -500,10 +469,7 @@ fn config_path_phrase(outcome: &Outcome) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        ActivationPolicy, Effect, Line, StatusLine, TrayConfig, TrayState, WIRED, Wired, render,
-        render_with,
-    };
+    use super::{ActivationPolicy, Effect, Line, StatusLine, TrayConfig, TrayState, render};
     use crate::parse::{Check, StatusSnapshot};
     use crate::runner::{Job, Outcome};
     use std::ffi::OsStr;
@@ -511,11 +477,6 @@ mod tests {
     use std::time::{Duration, Instant};
 
     const MINUTE: Duration = Duration::from_secs(60);
-    const ALL_ON: Wired = Wired {
-        sync: true,
-        doctor: true,
-        open_folder: true,
-    };
     const EXE: &str = "/Applications/Wame.app/Contents/MacOS/wame-tray";
     const SIBLING: &str = "/Applications/Wame.app/Contents/MacOS/wame";
 
@@ -571,8 +532,8 @@ mod tests {
         item(text, false)
     }
 
-    /// Action rows once every later task has flipped [`Wired`].
-    /// Sync and doctor follow idle-with-binary. Open folder follows binary.
+    /// Action rows from data-model.md. Sync and doctor follow idle-with-binary.
+    /// Open folder follows binary.
     fn action_tail(binary: bool, busy: bool) -> Vec<Line> {
         let actions = binary && !busy;
         vec![
@@ -650,7 +611,7 @@ mod tests {
         assert_eq!(state.outcome, None);
         assert_eq!(state.next_refresh, now + MINUTE);
         assert_eq!(
-            render_with(&state, &ALL_ON),
+            render(&state),
             menu(&["Checking…"], true, false),
             "a status read must not disable actions"
         );
@@ -669,7 +630,7 @@ mod tests {
         assert_eq!(state.status, StatusLine::NotFound);
         assert_eq!(state.next_refresh, now + MINUTE);
         assert_eq!(
-            render_with(&state, &ALL_ON),
+            render(&state),
             menu(&["wame not found — set WAME_BIN"], false, false)
         );
     }
@@ -867,7 +828,7 @@ mod tests {
                 state.binary = Some(PathBuf::from(SIBLING));
             }
             assert_eq!(
-                render_with(&state, &ALL_ON),
+                render(&state),
                 menu(&[text], binary_present, false),
                 "{text}"
             );
@@ -878,10 +839,7 @@ mod tests {
         let mut not_built = TrayState::new(now);
         not_built.status = StatusLine::NotBuilt;
         not_built.binary = Some(PathBuf::from(SIBLING));
-        assert_eq!(
-            render_with(&not_built, &ALL_ON),
-            menu(&["Index not built"], true, false)
-        );
+        assert_eq!(render(&not_built), menu(&["Index not built"], true, false));
     }
 
     #[test]
@@ -897,7 +855,7 @@ mod tests {
                     state.binary = Some(PathBuf::from(SIBLING));
                     state.status = StatusLine::Snapshot(snapshot(age, chats, messages, &[]));
                     assert_eq!(
-                        render_with(&state, &ALL_ON),
+                        render(&state),
                         menu(&[&expected], true, false),
                         "age {age} chats {chats} messages {messages}"
                     );
@@ -918,7 +876,7 @@ mod tests {
             state.binary = Some(PathBuf::from(SIBLING));
             state.status = StatusLine::Snapshot(snapshot);
             let expected = format!("Last sync 12 min ago · 40 chats · 1,200 messages{suffix}");
-            assert_eq!(render_with(&state, &ALL_ON)[0], disabled(&expected));
+            assert_eq!(render(&state)[0], disabled(&expected));
         }
     }
 
@@ -947,7 +905,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            render_with(&state, &ALL_ON),
+            render(&state),
             menu(
                 &[
                     "Last sync 1 min ago · 1 chats · 1,000 messages",
@@ -977,7 +935,7 @@ mod tests {
                 let mut state = TrayState::new(now);
                 state.status = status.clone();
                 state.running = running;
-                let lines = render_with(&state, &ALL_ON);
+                let lines = render(&state);
                 assert_eq!(
                     lines.last(),
                     Some(&item("Quit", true)),
@@ -1000,14 +958,8 @@ mod tests {
         busy.binary = Some(PathBuf::from(SIBLING));
         busy.running = Some(Job::Sync);
         busy.status = StatusLine::NotBuilt;
-        assert_eq!(
-            render_with(&busy, &ALL_ON),
-            menu(&["Index not built"], true, true)
-        );
-        assert_eq!(
-            render_with(&busy, &ALL_ON).last(),
-            Some(&item("Quit", true))
-        );
+        assert_eq!(render(&busy), menu(&["Index not built"], true, true));
+        assert_eq!(render(&busy).last(), Some(&item("Quit", true)));
     }
 
     #[test]
@@ -1037,7 +989,7 @@ mod tests {
                     state.running = running;
                     state.binary = binary.clone();
                     assert_eq!(
-                        render_with(&state, &ALL_ON),
+                        render(&state),
                         menu(&[text], binary.is_some(), running.is_some()),
                         "{text:?} running={running:?} binary={}",
                         binary.is_some()
@@ -1149,15 +1101,7 @@ mod tests {
     }
 
     #[test]
-    fn shipped_wired_enables_sync_doctor_and_open_when_a_binary_is_present() {
-        assert_eq!(
-            WIRED,
-            Wired {
-                sync: true,
-                doctor: true,
-                open_folder: true,
-            }
-        );
+    fn action_enablement_ignores_status_inflight_and_outcome() {
         let now = Instant::now();
         let statuses = [
             StatusLine::Loading,
@@ -1180,7 +1124,6 @@ mod tests {
                             state.status_inflight = inflight;
                             state.outcome = outcome.clone();
                             let lines = render(&state);
-                            assert_eq!(lines, render_with(&state, &WIRED));
                             let actions_on = binary.is_some() && running.is_none();
                             let label = format!(
                                 "status={status:?} running={running:?} binary={} inflight={inflight} outcome={outcome:?}",
@@ -1213,40 +1156,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn wired_flags_enable_only_their_own_rows() {
-        let now = Instant::now();
-        let mut state = TrayState::new(now);
-        state.binary = Some(PathBuf::from(SIBLING));
-        state.status = StatusLine::NotBuilt;
-        let lines = render_with(
-            &state,
-            &Wired {
-                sync: true,
-                doctor: false,
-                open_folder: false,
-            },
-        );
-        assert!(lines.contains(&item("Sync now", true)));
-        assert!(lines.contains(&item("Full resync", true)));
-        assert!(lines.contains(&item("Run doctor", false)));
-        assert!(lines.contains(&item("Open data folder", false)));
-        assert_eq!(lines.last(), Some(&item("Quit", true)));
-
-        state.running = Some(Job::Sync);
-        let busy = render_with(
-            &state,
-            &Wired {
-                sync: true,
-                doctor: true,
-                open_folder: true,
-            },
-        );
-        assert!(busy.contains(&item("Sync now", false)));
-        assert!(busy.contains(&item("Run doctor", false)));
-        assert!(busy.contains(&item("Open data folder", true)));
     }
 
     #[test]
@@ -1300,7 +1209,7 @@ mod tests {
                 state.status,
                 StatusLine::Snapshot(snapshot(733, 40, 1_200, &[]))
             );
-            let shown = render_with(&state, &ALL_ON);
+            let shown = render(&state);
             assert!(shown.contains(&disabled("Syncing…")));
             assert!(shown.contains(&item("Sync now", false)), "{job:?}");
             assert!(shown.contains(&item("Full resync", false)), "{job:?}");
@@ -1411,10 +1320,7 @@ mod tests {
                     StatusLine::Snapshot(snapshot(733, 40, 1_200, &[])),
                     "{phrase} must not replace the status row"
                 );
-                assert!(
-                    render_with(&state, &ALL_ON).contains(&disabled(phrase)),
-                    "{phrase}"
-                );
+                assert!(render(&state).contains(&disabled(phrase)), "{phrase}");
                 let refreshed = state.status_done(now + Duration::from_secs(3), &Outcome::NotBuilt);
                 assert_eq!(refreshed, Effect::Jobs(vec![]));
                 assert_eq!(state.outcome.as_deref(), Some(*phrase));
@@ -1509,12 +1415,8 @@ mod tests {
             );
             assert_eq!(state.outcome.as_deref(), Some("Syncing…"));
             assert!(state.doctor.is_empty());
-            assert!(render_with(&state, &ALL_ON).contains(&disabled("Syncing…")));
-            assert!(
-                !render_with(&state, &ALL_ON)
-                    .iter()
-                    .any(|line| line == &disabled(failure))
-            );
+            assert!(render(&state).contains(&disabled("Syncing…")));
+            assert!(!render(&state).iter().any(|line| line == &disabled(failure)));
         };
         check(TrayState::sync_now, TrayState::full_resync, Job::Sync);
         check(TrayState::full_resync, TrayState::sync_now, Job::FullSync);
@@ -1734,7 +1636,7 @@ wame-tray (System Settings \u{2192} Privacy & Security)";
                 StatusLine::Snapshot(snapshot(733, 40, 1_200, &[])),
                 "mask {mask}"
             );
-            let running_menu = render_with(&state, &ALL_ON);
+            let running_menu = render(&state);
             assert!(
                 running_menu.contains(&disabled("Running doctor\u{2026}")),
                 "mask {mask}"
@@ -1774,7 +1676,7 @@ wame-tray (System Settings \u{2192} Privacy & Security)";
             assert_eq!(stored, failing, "mask {mask}");
             assert!(state.doctor.iter().all(|check| !check.ok), "mask {mask}");
 
-            let shown = render_with(&state, &ALL_ON);
+            let shown = render(&state);
             assert!(shown.contains(&disabled(summary)), "mask {mask}");
             assert!(
                 !shown.contains(&disabled("Running doctor\u{2026}")),
@@ -1827,7 +1729,7 @@ wame-tray (System Settings \u{2192} Privacy & Security)";
             assert_eq!(state.status, StatusLine::NotBuilt, "mask {mask}");
             assert!(!state.status_inflight, "mask {mask}");
             assert_eq!(state.next_refresh, deadline, "mask {mask}");
-            let after = render_with(&state, &ALL_ON);
+            let after = render(&state);
             assert!(after.contains(&disabled(summary)), "mask {mask}");
             assert_eq!(cross_lines(&after), expected, "mask {mask}");
         }
@@ -1852,14 +1754,14 @@ readable: FAIL denied\n";
         assert_eq!(effect, Effect::Jobs(vec![Job::Status]));
         assert_eq!(state.outcome.as_deref(), Some("Doctor: 3 check(s) failed"));
         assert_eq!(
-            cross_lines(&render_with(&state, &ALL_ON)),
+            cross_lines(&render(&state)),
             vec![
                 "\u{2717} index: first".to_string(),
                 "\u{2717} index: second".to_string(),
                 format!("\u{2717} readable: {READABLE_ADVICE}"),
             ]
         );
-        let shown = render_with(&state, &ALL_ON);
+        let shown = render(&state);
         assert!(
             !shown
                 .iter()
@@ -1889,7 +1791,7 @@ readable: FAIL denied\n";
         );
         assert_eq!(state.outcome.as_deref(), Some("Syncing\u{2026}"));
         assert!(state.doctor.is_empty());
-        let shown = render_with(&state, &ALL_ON);
+        let shown = render(&state);
         assert!(shown.contains(&disabled("Syncing\u{2026}")));
         assert!(cross_lines(&shown).is_empty());
         assert!(!shown.iter().any(|line| {
@@ -1914,7 +1816,7 @@ readable: FAIL denied\n";
         assert_eq!(state.run_doctor(now), Effect::Jobs(vec![Job::Doctor]));
         assert!(state.doctor.is_empty());
         assert_eq!(state.outcome.as_deref(), Some("Running doctor\u{2026}"));
-        let again = render_with(&state, &ALL_ON);
+        let again = render(&state);
         assert!(again.contains(&disabled("Running doctor\u{2026}")));
         assert!(cross_lines(&again).is_empty());
         assert!(again.contains(&item("Run doctor", false)));
@@ -1976,7 +1878,7 @@ readable: FAIL denied\n";
         );
         assert!(state.doctor.is_empty());
         assert_eq!(state.outcome.as_deref(), Some("Syncing\u{2026}"));
-        let cleared = render_with(&state, &ALL_ON);
+        let cleared = render(&state);
         assert!(cross_lines(&cleared).is_empty());
         assert!(!cleared.iter().any(|line| {
             matches!(line, Line::Item { text, .. } if text.contains("mismatch") || text.contains("check(s)"))
@@ -2194,7 +2096,7 @@ readable: FAIL denied\n";
                 StatusLine::Snapshot(snapshot(733, 40, 1_200, &[])),
                 "{phrase}"
             );
-            let shown = render_with(&state, &ALL_ON);
+            let shown = render(&state);
             assert!(shown.contains(&disabled(phrase)), "{phrase}");
             assert!(cross_lines(&shown).is_empty(), "{phrase}");
         }
@@ -2336,7 +2238,7 @@ readable: FAIL denied\n";
             state.status,
             StatusLine::Snapshot(snapshot(733, 40, 1_200, &[]))
         );
-        let shown = render_with(&state, &ALL_ON);
+        let shown = render(&state);
         assert!(shown.contains(&item("Open data folder", true)));
         assert!(shown.contains(&item("Sync now", true)));
         assert!(shown.contains(&item("Full resync", true)));
