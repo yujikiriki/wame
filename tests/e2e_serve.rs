@@ -107,7 +107,12 @@ fn serve_speaks_jsonrpc_for_both_tools_and_audits_from_config() {
     let names = tool_names(&listed);
     assert_eq!(
         names,
-        sorted_names(["get_message_context", "search_messages"]),
+        sorted_names([
+            "get_chat_messages",
+            "get_message_context",
+            "list_chats",
+            "search_messages",
+        ]),
         "tools/list: {listed}"
     );
 
@@ -689,7 +694,7 @@ fn tool_names(frame: &Value) -> Vec<String> {
     names
 }
 
-fn sorted_names(names: [&str; 2]) -> Vec<String> {
+fn sorted_names<const N: usize>(names: [&str; N]) -> Vec<String> {
     let mut names: Vec<String> = names.into_iter().map(str::to_string).collect();
     names.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
     names
