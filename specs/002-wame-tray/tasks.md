@@ -196,7 +196,7 @@ Q2).
 
 ## Phase 8: Polish & Cross-Cutting
 
-- [ ] T020 [P] Update `README.md`:
+- [X] T020 [P] Update `README.md`:
   - Add `status` to the command list.
   - Add a "Menu-bar app" section covering:
     - building with `cargo build --release -p wame -p wame-tray`;
