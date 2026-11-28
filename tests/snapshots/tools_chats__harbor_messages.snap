@@ -1,0 +1,64 @@
+---
+source: tests/tools_chats.rs
+expression: messages
+---
+{
+  "items": [
+    {
+      "chat_id": 1,
+      "chat_name": "Harbor",
+      "direction": "in",
+      "id": 10,
+      "kind": "text",
+      "sender": {
+        "jid": "15550001111@s.whatsapp.net",
+        "name": "Camila"
+      },
+      "text": "alpha before",
+      "ts": "TS"
+    },
+    {
+      "chat_id": 1,
+      "chat_name": "Harbor",
+      "direction": "out",
+      "id": 11,
+      "kind": "image",
+      "media": {
+        "name": "hill.jpg",
+        "size": 12
+      },
+      "reply_to": 10,
+      "sender": "me",
+      "text": "lantern on the hill",
+      "ts": "TS"
+    },
+    {
+      "chat_id": 1,
+      "chat_name": "Harbor",
+      "deleted": true,
+      "direction": "in",
+      "id": 12,
+      "kind": "text",
+      "sender": {
+        "jid": "15550001111@s.whatsapp.net",
+        "name": "Camila"
+      },
+      "text": "alpha after UNIQUE_BODY_z9",
+      "ts": "TS"
+    },
+    {
+      "chat_id": 1,
+      "chat_name": "Harbor",
+      "direction": "in",
+      "id": 13,
+      "kind": "text",
+      "sender": {
+        "jid": "15550001111@s.whatsapp.net",
+        "name": "Camila"
+      },
+      "text": "same second",
+      "ts": "TS"
+    }
+  ],
+  "truncated": false
+}
