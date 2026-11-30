@@ -1,0 +1,45 @@
+#!/bin/sh
+# Stop the logged-in person's menu-bar app before the package is copied.
+set -eu
+
+run() {
+  if [ "${WAME_PKG_DRY_RUN:-}" = 1 ]; then
+    printf '+'
+    for arg in "$@"; do
+      printf ' %s' "$arg"
+    done
+    printf '\n'
+    return 0
+  fi
+  "$@"
+}
+
+if [ "${WAME_PKG_CONSOLE_USER+x}" = x ]; then
+  user=$WAME_PKG_CONSOLE_USER
+else
+  user=$(stat -f%Su /dev/console 2>/dev/null) || user=
+fi
+
+real=0
+if [ -n "$user" ] && [ "$user" != root ] && [ "$user" != loginwindow ]; then
+  real=1
+fi
+
+if [ "$real" -eq 0 ]; then
+  printf '%s\n' "no console user"
+  exit 0
+fi
+
+if [ "${WAME_PKG_UID+x}" = x ]; then
+  uid=$WAME_PKG_UID
+else
+  uid=$(id -u "$user" 2>/dev/null) || uid=
+fi
+if [ -z "$uid" ]; then
+  printf '%s\n' "cannot resolve uid; per-person setup skipped"
+  exit 0
+fi
+
+run launchctl bootout "gui/$uid/dev.wame.tray" || true
+run pkill -x wame-tray -U "$uid" || true
+exit 0
