@@ -6,6 +6,7 @@
 .beads/proxieddb/
 *.gate.lock*
 /target/
+/dist/
 .serena/
 .zvec-grep/
 
