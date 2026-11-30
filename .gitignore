@@ -8,3 +8,6 @@
 /target/
 .serena/
 .zvec-grep/
+
+# Beads passive export (data syncs via refs/dolt/data)
+.beads/issues.jsonl
