@@ -13,8 +13,6 @@ pub struct Args {
 
 const PROMPT: &str = "Delete index, snapshots and audit log? [y/N]";
 
-const BUSY: &str = "another sync is running; stop it and run purge again";
-
 pub fn run(args: Args) -> anyhow::Result<()> {
     let home = match std::env::var_os("HOME") {
         Some(home) if !home.is_empty() => PathBuf::from(home),
@@ -43,19 +41,11 @@ fn execute(
 }
 
 fn purge_app(app: &Path) -> anyhow::Result<()> {
-    let meta = match fs::symlink_metadata(app) {
-        Ok(meta) => meta,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(err) => return Err(err.into()),
-    };
-    if meta.file_type().is_symlink() {
-        anyhow::bail!("app dir is a symlink");
-    }
-    if !meta.is_dir() {
-        anyhow::bail!("app dir is not a directory");
+    if !ensure_real_app_dir(app)? {
+        return Ok(());
     }
     // Held until this function returns, including while entries are removed.
-    let _lock = acquire_lock(app)?;
+    let _lock = acquire_lock(app, "purge")?;
     let names = match list_names(app) {
         Ok(names) => names,
         Err(err) => anyhow::bail!("could not remove {}: {err}", app.display()),
@@ -86,7 +76,24 @@ fn purge_app(app: &Path) -> anyhow::Result<()> {
     anyhow::bail!("{message}")
 }
 
-fn acquire_lock(app: &Path) -> anyhow::Result<File> {
+/// `Ok(false)` when `app` does not exist. A symlink or non-directory is refused.
+pub(crate) fn ensure_real_app_dir(app: &Path) -> anyhow::Result<bool> {
+    let meta = match fs::symlink_metadata(app) {
+        Ok(meta) => meta,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(err.into()),
+    };
+    if meta.file_type().is_symlink() {
+        anyhow::bail!("app dir is a symlink");
+    }
+    if !meta.is_dir() {
+        anyhow::bail!("app dir is not a directory");
+    }
+    Ok(true)
+}
+
+/// `again` names the command to re-run in the busy message, e.g. `purge`.
+pub(crate) fn acquire_lock(app: &Path, again: &str) -> anyhow::Result<File> {
     let path = app.join("index.lock");
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true);
@@ -98,7 +105,9 @@ fn acquire_lock(app: &Path) -> anyhow::Result<File> {
     let file = options.open(&path)?;
     match file.try_lock() {
         Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => anyhow::bail!("{BUSY}"),
+        Err(TryLockError::WouldBlock) => {
+            anyhow::bail!("another sync is running; stop it and run {again} again")
+        }
         Err(TryLockError::Error(err)) => Err(err.into()),
     }
 }

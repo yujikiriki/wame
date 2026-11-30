@@ -1,8 +1,17 @@
 use assert_cmd::Command;
 use tempfile::TempDir;
 
-const COMMANDS: [&str; 9] = [
-    "doctor", "sync", "serve", "install", "chats", "search", "config", "purge", "status",
+const COMMANDS: [&str; 10] = [
+    "doctor",
+    "sync",
+    "serve",
+    "install",
+    "uninstall",
+    "chats",
+    "search",
+    "config",
+    "purge",
+    "status",
 ];
 
 #[test]
@@ -32,6 +41,7 @@ fn subcommand_help_lists_contract_flags() {
                 "--yes",
             ],
         ),
+        (&["uninstall", "--help"], &["--purge", "--yes"]),
         (&["chats", "--help"], &["--query", "--json"]),
         (
             &["search", "--help"],
