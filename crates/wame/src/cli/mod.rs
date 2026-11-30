@@ -12,6 +12,7 @@ pub mod query;
 pub mod serve;
 pub mod status;
 pub mod sync;
+pub mod uninstall;
 
 #[derive(Parser)]
 #[command(name = "wame")]
@@ -52,6 +53,15 @@ pub enum Command {
         /// Open Wame at login.
         #[arg(long)]
         login_item: bool,
+        /// Skip the confirmation prompt.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Remove Claude registration, launch agents, and the menu-bar app.
+    Uninstall {
+        /// Also delete the wame data folder.
+        #[arg(long)]
+        purge: bool,
         /// Skip the confirmation prompt.
         #[arg(long)]
         yes: bool,
@@ -121,6 +131,7 @@ pub fn run(cli: Cli) -> Result<()> {
             login_item,
             yes,
         }),
+        Command::Uninstall { purge, yes } => uninstall::run(uninstall::Args { purge, yes }),
         Command::Chats { query, json } => query::run(query::Args::Chats { query, json }),
         Command::Search {
             query,
