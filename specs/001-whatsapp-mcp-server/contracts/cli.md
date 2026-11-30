@@ -8,7 +8,8 @@ wame doctor
 wame sync [--full] [--watch [--every <dur>]]      # dur: e.g. 15m (default), 1h
 wame status [--json]
 wame serve
-wame install [--claude-desktop] [--claude-code] [--launch-agent] [--yes]
+wame install [--claude-desktop] [--claude-code] [--launch-agent] [--login-item] [--yes]
+wame uninstall [--purge] [--yes]
 wame chats [--query Q] [--json]
 wame search QUERY [--chat C] [--after D] [--before D] [--json]
 wame config [--path]
@@ -87,6 +88,13 @@ See [mcp-tools.md](mcp-tools.md). Startup sync per FR-029 / research R16.
 
 With neither `--claude-desktop` nor `--claude-code`, both are selected.
 
+`<abs path>` below is `canonicalize(current_exe())`, so a run through a symlink such as
+`/usr/local/bin/wame` writes the real path. **In an app** means that path matches
+`<…>/<name>.app/Contents/MacOS/<file>`; `<app>` is then `<…>/<name>.app`.
+
+`--login-item` when not in an app: print `--login-item needs wame to run from inside Wame.app` to
+stderr and exit 1 before step 1 (no prompt, nothing changed).
+
 1. Print the first-run notice and ask `Continue? [y/N]` unless `--yes`. Anything but `y` exits 1
    without changing anything.
 2. Create the app dir (`0700`) and a default `config.toml` (`0600`) if missing.
@@ -95,12 +103,39 @@ With neither `--claude-desktop` nor `--claude-code`, both are selected.
    keeping every other key. Missing file → created. Malformed JSON → exit 1, file untouched.
 4. Claude Code: run `claude mcp add whatsapp -- <abs path> serve` if `claude` is on PATH, else print
    it.
-5. `--launch-agent`: write `~/Library/LaunchAgents/dev.wame.sync.plist`
-   (`ProgramArguments = [<abs path>, "sync"]`, `StartInterval = 900`) and load it with `launchctl`.
+5. `--launch-agent`: write `~/Library/LaunchAgents/dev.wame.sync.plist` with `StartInterval = 900`
+   and `ProgramArguments = ["/usr/bin/open", "-n", "-g", <app>, "--args", "--sync-once"]` in an app,
+   else `[<abs path>, "sync"]`, and load it with `launchctl`.
+5a. `--login-item` (in an app): write `~/Library/LaunchAgents/dev.wame.tray.plist` (`Label =
+   "dev.wame.tray"`, `ProgramArguments = ["/usr/bin/open", "-n", "-g", <app>]`, `RunAtLoad = true`,
+   `LimitLoadToSessionType = "Aqua"`, `AssociatedBundleIdentifiers = ["dev.wame.tray"]`; mode `0600`
+   when new, an existing file keeps its mode), then `launchctl bootout gui/<uid>/dev.wame.tray`
+   (errors ignored) and `launchctl bootstrap gui/<uid> <plist>`. Prints `Login item: <plist>`.
 6. Print what was done and that Claude must be restarted.
 
 First-run notice text (intent): "Message text that Claude reads through this tool is sent to the
 model provider as part of your conversation. Excluded chats are never sent. Continue?"
+
+## `uninstall`
+
+1. Print what will be removed, then `Continue? [y/N]` unless `--yes`. Anything but `y` exits 1
+   without changing anything.
+2. Claude Desktop: if the config has `mcpServers.whatsapp`, back it up to `.bak-<unix-ts>` (same rules
+   as install) and write it without that key, atomically, keeping every other key; otherwise print
+   `Claude Desktop: nothing to remove`. Malformed JSON → reported, file untouched, continue, exit 1 at
+   the end.
+3. Claude Code: `claude mcp remove whatsapp` if `claude` is on PATH (a failure is reported, not fatal),
+   else print it.
+4. For `dev.wame.sync` and `dev.wame.tray`: `launchctl bootout gui/<uid>/<label>` (errors ignored),
+   then delete `~/Library/LaunchAgents/<label>.plist` if present.
+5. Quit the menu-bar app: `/usr/bin/pkill -x wame-tray -U <uid>` (exit 1 = none running, ignored).
+6. `--purge`: take the index lock like `purge` (held → `another sync is running`, exit 1, nothing
+   deleted in this step); refuse if the app dir is a symlink; remove the whole app dir (index,
+   snapshots, audit log, `config.toml`, the dir). Without `--purge`: print `Kept: <app dir>`.
+7. Print one line per removed item and `Claude must be restarted.`
+
+Exit 0 when every step succeeded or had nothing to do, else 1 (each failure printed). With
+`WAME_TEST` set, launchctl and pkill are skipped and each prints `skipped (test): <command line>`.
 
 ## `chats`, `search`
 

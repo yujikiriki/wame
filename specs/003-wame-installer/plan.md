@@ -69,7 +69,7 @@ Post-design re-check (after Phase 1): PASS. No Complexity Tracking entries.
 | FR-003 | `workflow_release.rs`: `lipo -archs` check step (T010) |
 | FR-005 | `package_script.rs`: payload has the app and nothing under `Library` (T008) |
 | FR-006–008, FR-011, FR-012, FR-016 | `packaging_scripts.rs`: dry runs of preinstall/postinstall/uninstall.sh (T007) |
-| FR-008a | `cli_install_login.rs`, `cli_help.rs` (T005) |
+| FR-008a | `cli_install_login.rs` (T003, absorbing T005) |
 | FR-009, FR-031 | `packaging_assets.rs` (T006) |
 | FR-010 | `cli_install_agent.rs` (T003); `sync_once.rs`, `guarantees.rs` (T004) |
 | FR-013–015, FR-017 | `cli_uninstall.rs`, `cli_help.rs` (T014) |

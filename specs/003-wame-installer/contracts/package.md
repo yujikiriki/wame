@@ -3,7 +3,7 @@
 ## `scripts/package.sh`
 
 ```
-scripts/package.sh [--stage-only] [--host-only]
+scripts/package.sh [--stage-only] [--host-only] [--prebuilt <dir>]
 ```
 
 | Env | Default | Meaning |
@@ -12,6 +12,8 @@ scripts/package.sh [--stage-only] [--host-only]
 | `DEVELOPER_ID` | unset | `1` → `--options runtime --timestamp`, then `productsign` + notarize |
 | `INSTALLER_IDENTITY` | unset | productsign identity (with `DEVELOPER_ID=1`) |
 | `NOTARY_PROFILE` | unset | `notarytool` keychain profile (with `DEVELOPER_ID=1`) |
+| `WAME_PACKAGING_DIR` | `packaging` | where the plist templates, distribution, resources and scripts are read from (tests point it at fixtures) |
+| `WAME_DIST_DIR` | `dist` | output folder (tests use a temp dir) |
 
 Steps: read the workspace version (`cargo metadata`); build `wame` and `wame-tray` release for
 `aarch64-apple-darwin` and `x86_64-apple-darwin` (`--host-only`: host target only, no lipo); `lipo
