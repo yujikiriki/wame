@@ -739,6 +739,7 @@ fn app_bundle_of_rejects_an_app_not_followed_by_contents_macos() {
         "Wame.app/wame",
         "Wame.app/Contents/wame",
         "Wame.app/MacOS/wame",
+        "Wame.app/Contents/MacOS/sub/wame",
     ] {
         let (root, home, canonical) = install_copied(relative);
         assert_plain_sync_plist(&launch_agent_path(home.path()), &canonical);
