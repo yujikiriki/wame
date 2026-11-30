@@ -54,6 +54,18 @@ With neither `--claude-desktop` nor `--claude-code`, both are selected. `install
 
 `install` ends with `Claude must be restarted.`
 
+## Install with the .pkg
+
+Download the installer: <https://github.com/yujikiriki/wame/releases/latest/download/Wame.pkg>
+
+1. Open `Wame.pkg`.
+2. If macOS blocks it, go to System Settings → Privacy & Security and choose Open Anyway.
+3. Click through the installer.
+4. System Settings → Privacy & Security → Full Disk Access → turn on Wame, then restart Claude.
+5. In the menu, choose Run doctor.
+
+The package places `/Applications/Wame.app` on the Mac. Inside it are the menu-bar app and the `wame` command. The installer links `/usr/local/bin/wame` to that command. For the person logged in at the screen it runs `wame install --yes --launch-agent --login-item`. That step registers `whatsapp` with Claude Desktop and with Claude Code when `claude` is on `PATH` (if `claude mcp list` does not show `whatsapp`, run `wame install --claude-code --yes`). It writes the background sync (`~/Library/LaunchAgents/dev.wame.sync.plist`, every 15 minutes) and the login item (`~/Library/LaunchAgents/dev.wame.tray.plist`). It also creates `~/Library/Application Support/wame/` (mode `0700`) and a default `config.toml` (mode `0600`) when they are missing. If nobody is logged in, the PATH link is still created and those per-person steps are skipped. Restart Claude Desktop after that so it loads the new `whatsapp` server.
+
 ## Commands
 
 ```text
@@ -62,6 +74,7 @@ wame sync [--full] [--watch [--every <dur>]]
 wame status [--json]
 wame serve
 wame install [--claude-desktop] [--claude-code] [--launch-agent] [--yes]
+wame uninstall [--purge] [--yes]
 wame chats [--query Q] [--json]
 wame search QUERY [--chat C] [--after D] [--before D] [--json]
 wame config [--path]
@@ -74,31 +87,17 @@ wame purge [--yes]
 
 `wame-tray` is a menu-bar app for macOS only. It never syncs on its own. A sync starts only when you choose it in the menu. Automatic syncing stays with the launch agent from `wame install --launch-agent`.
 
-Build the CLI and the tray together:
+Open the installed app, `/Applications/Wame.app`. The login item opens it again at login. Grant Full Disk Access to Wame; a sync or doctor run from the menu uses that grant.
+
+A developer build, from a checkout:
 
 ```bash
 cargo build --release -p wame -p wame-tray
 ```
 
-The binary is `target/release/wame-tray`. Start it from a shell that has Full Disk Access, and keep that shell open:
-
-```bash
-./target/release/wame-tray
-```
-
-The same launch with `nohup`:
-
-```bash
-nohup ./target/release/wame-tray >/dev/null 2>&1 &
-```
-
-macOS attributes Full Disk Access to whatever launched the tray. A sync or doctor run from the menu uses that grant. Keep the launching shell open, or use the `nohup` command above. Checked on the owner's Mac (2026-11-30): with the `nohup` launch, the tray stays in the menu bar after the terminal is closed, and "Sync now" still reads WhatsApp's database.
+The binaries are `target/release/wame` and `target/release/wame-tray`.
 
 The tray finds `wame` in this order: `WAME_BIN`, when that file exists; then `wame` in the same directory as `wame-tray`; then the first `wame` on `PATH`.
-
-```bash
-WAME_BIN=./target/release/wame ./target/release/wame-tray
-```
 
 ## Scope
 
@@ -134,6 +133,34 @@ The app directory `~/Library/Application Support/wame/` is mode `0700`. `config.
 
 Enable FileVault. It encrypts the disk that holds this directory, including the index and any leftover snapshot.
 
+## Uninstall
+
+`wame uninstall` reverses the per-person setup from `wame install`. It prints what it will remove and asks `Continue? [y/N]` unless `--yes` is given. Anything other than `y` exits 1 and changes nothing. It removes the `whatsapp` entry from Claude Desktop's config (backing the file up first and writing it atomically), removes the Claude Code registration or prints `claude mcp remove whatsapp` when `claude` is not on `PATH`, stops and deletes the background sync and the login item, and quits the running menu-bar app. It prints what it removed. The app data folder stays, and the line `Kept:` names it.
+
+The installed app includes a script that must be run as root. It runs `wame uninstall --yes` as the logged-in person, removes `/usr/local/bin/wame` only when that link points into the app, deletes the app, and forgets the package record `dev.wame.pkg`:
+
+```bash
+sudo /Applications/Wame.app/Contents/Resources/uninstall.sh
+sudo /Applications/Wame.app/Contents/Resources/uninstall.sh --purge
+```
+
+`--purge`, on `wame uninstall` or on that script, also removes `~/Library/Application Support/wame/` (the index, snapshots, the audit log, `config.toml`, and the folder). The same safety rules as `wame purge` apply: it refuses while a sync holds the lock, and it refuses when the folder is a symlink. Without `--purge`, that folder stays.
+
 ## Purge
 
 `wame purge` asks `Delete index, snapshots and audit log? [y/N]` unless `--yes` is given. Anything other than `y` exits without deleting. On confirmation it deletes `index.db` and its sidecar files, `index.lock`, `audit.jsonl`, and leftover `snapshot-*` directories. `config.toml` stays. If a sync holds the lock, stop it and run `purge` again.
+
+## Releases
+
+Push a tag `v<version>` that matches the workspace version, for example `v0.1.0`. The pipeline checks the two versions, runs the gate, builds the universal app and the installer, signs them, and publishes a release named after the tag. The release holds `Wame.pkg`, `Wame-<version>.pkg`, and `SHA256SUMS`, plus generated notes. The fixed name `Wame.pkg` is what the latest link downloads. If `MACOS_CERT_P12` is empty the job stops before publishing, with `MACOS_CERT_P12 secret missing; not publishing`. When the Developer ID secrets are set, that job signs with them and notarizes the installer instead of the self-signed identity.
+
+The owner sets two secrets once. `MACOS_CERT_P12` is the base64 of the exported `wame Local Signing` identity, certificate and private key together. `MACOS_CERT_PASSWORD` is the password used for that export.
+
+Create the identity once, on the owner's Mac. Keychain Access → Certificate Assistant → Create a Certificate: name `wame Local Signing`, type Code Signing. Open the certificate, then Trust → Code Signing: Always Trust. Check that `security find-identity -v -p codesigning` lists it. An untrusted certificate stays hidden from `security find-identity -v`, and `scripts/package.sh` then falls back to ad hoc. Export the certificate and its private key as `wame.p12`:
+
+```bash
+base64 -i wame.p12 | gh secret set MACOS_CERT_P12
+gh secret set MACOS_CERT_PASSWORD
+```
+
+The release job imports that identity into a temporary keychain and trusts it on the runner for the duration of the job.
