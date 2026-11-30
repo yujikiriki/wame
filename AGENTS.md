@@ -6,12 +6,12 @@ Instructions for any AI coding agent working in this repository.
 
 The following tools are **REQUIRED** for their respective task types. Do not skip them in favor of ad hoc methods when they apply.
 
-1. **codebase-memory MCP** — required first step for structural code exploration: finding functions/classes, tracing callers/call chains, understanding architecture, or making any claim about what does/doesn't call what. Index the repo first if not yet indexed. Verify coverage before trusting an exhaustive/negative claim.
+1. **codebase-memory MCP** — required first step for structural code exploration: finding functions/classes, tracing callers/call chains, understanding architecture, or making any claim about what does/doesn't call what. Index the repo first if not yet indexed (`index_repository` with this checkout's or worktree's own path; the CLI equivalent is `codebase-memory-mcp cli index_repository --repo-path <path>`). Verify coverage before trusting an exhaustive/negative claim.
 2. **Serena MCP** — required for symbol-level navigation and editing (find symbol, find references, rename, replace symbol body, insert relative to a symbol). Load Serena's initial instructions/onboarding before starting a coding task.
-3. **zvec-grep** — required for semantic/conceptual code search (this repo has a zvec-grep index under `.zvec-grep/`) before falling back to literal grep.
+3. **zvec-grep (`zg`)** — required for semantic/conceptual code search before falling back to literal grep. The index lives in `.zvec-grep/` (git-ignored), so a fresh checkout or worktree has none: build it with `zg index --embedding local/potion-code-16m-v2` (local model, a few seconds), then `zg query "<question>"`.
 4. **ripgrep (`rg`)** — required for all literal/text/pattern search across code and non-code files. Do not use plain `grep`.
 5. **rtk** — required proxy for routine shell/git operations to minimize token overhead.
-6. **context7 (`ctx7`)** — required before answering any question about a library/SDK/CLI used here, including API syntax, config, or migration.
+6. **context7** — required before answering any question about a library/SDK/CLI used here, including API syntax, config, or migration. Use the context7 MCP where it is available; otherwise (for example inside Cursor, whose allowlist rejects that MCP) the CLI `npx ctx7@latest`.
 
 Fall back to plain `Read`/`Bash` only for tasks none of the above cover (e.g. reading data files).
 
@@ -19,10 +19,10 @@ Fall back to plain `Read`/`Bash` only for tasks none of the above cover (e.g. re
 
 1. Architecture/structure questions → codebase-memory.
 2. Locate/edit a specific symbol → Serena.
-3. Conceptual search → zvec-grep.
+3. Conceptual search → zvec-grep (`zg`).
 4. Literal search → ripgrep.
 5. Shell/git → rtk.
-6. Library/API questions → context7.
+6. Library/API questions → context7 (MCP or `npx ctx7@latest`).
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker
