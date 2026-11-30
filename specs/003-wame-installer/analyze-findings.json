@@ -1,0 +1,28 @@
+{
+  "findings": [
+    {"id": "E1", "category": "Underspecification", "severity": "HIGH", "locations": ["spec.md:FR-007", "spec.md:Edge Cases (claude not on PATH)", "contracts/package.md:postinstall", "tasks.md:T007"],
+     "summary": "postinstall looks for `claude` only in ~/.local/bin, /opt/homebrew/bin, /usr/local/bin, /usr/bin, /bin. Elsewhere (npm global prefix, ~/.claude/local, nvm), `wame install` prints the registration command into /var/log/install.log, which the person never sees, so Claude Code silently stays unregistered.",
+     "question": "How should the installer handle a Claude Code install outside the default PATH?",
+     "options": [
+       {"key": "A", "text": "Resolve `claude` through the person's login shell (`$SHELL -lc 'command -v claude'` as that user) and prepend its folder to PATH; ALSO the conclusion page tells Claude Code users how to check (`claude mcp list`) and the one command to run if whatsapp is missing", "files": ["spec.md", "contracts/package.md", "tasks.md"]},
+       {"key": "B", "text": "Only the conclusion page and website explain the check and the fallback command", "files": ["spec.md", "contracts/package.md", "tasks.md"]},
+       {"key": "C", "text": "Only the login-shell lookup, no page text", "files": ["spec.md", "contracts/package.md", "tasks.md"]}
+     ],
+     "recommended": "A", "reasoning": "The lookup fixes the common case automatically; the page covers the rest without anyone reading install.log."},
+    {"id": "E2", "category": "Inconsistency", "severity": "MEDIUM", "locations": ["plan.md:FR → test map", "plan.md:Project Structure"],
+     "summary": "plan.md names test files packaging.rs and workflows.rs; tasks.md splits them into packaging_assets.rs, packaging_scripts.rs, package_script.rs, workflow_{ci,release,pages}.rs, docs_readme.rs, cli_install_upgrade.rs, repo_files_helpers.rs.",
+     "question": "Align plan.md with tasks.md?", "options": [{"key": "A", "text": "Update plan.md's map and tree to the tasks.md file names", "files": ["plan.md"]}], "recommended": "A", "reasoning": "tasks.md is what delegates execute."},
+    {"id": "E3", "category": "Coverage", "severity": "MEDIUM", "locations": ["spec.md:FR-024", "spec.md:FR-025", "tasks.md:T016"],
+     "summary": "site.rs checks pairing, links and externals, but nothing about the style (FR-024) or the browser-language default (FR-025).",
+     "question": "Add text checks?", "options": [{"key": "A", "text": "T016 tests also assert `font-variant: small-caps`, a `max-width` ≤ 36rem, `prefers-color-scheme: dark`, `@media print`, `navigator.language` and the `html[data-lang]` hiding rule", "files": ["tasks.md", "contracts/site.md"]}], "recommended": "A", "reasoning": "Cheap text checks; the visual result stays an owner check."},
+    {"id": "E4", "category": "Coverage", "severity": "MEDIUM", "locations": ["spec.md:FR-003", "spec.md:FR-005", "tasks.md:T008", "tasks.md:T010"],
+     "summary": "No test asserts that the package payload contains no system login item (FR-005), and workflow_release.rs does not check the lipo step (FR-003).",
+     "question": "Add assertions?", "options": [{"key": "A", "text": "T008: payload has no Library/ paths; T010: release.yml has a `lipo -archs` check on both binaries", "files": ["tasks.md"]}], "recommended": "A", "reasoning": "Closes two FR gaps with one assertion each."},
+    {"id": "E5", "category": "Coverage", "severity": "MEDIUM", "locations": ["spec.md:FR-013", "tasks.md:T014"],
+     "summary": "Quitting the tray and the launchctl bootouts are skipped under WAME_TEST, so no test sees them.",
+     "question": "How to make them observable?", "options": [{"key": "A", "text": "Under WAME_TEST, uninstall prints `skipped (test): <command>` for each launchctl/pkill call; T014 asserts those lines", "files": ["tasks.md", "contracts/cli-install-uninstall.md"]}], "recommended": "A", "reasoning": "Keeps tests off the real launchd while proving the calls are made."},
+    {"id": "E6", "category": "Coverage", "severity": "LOW", "locations": ["contracts/package.md:SIGN_IDENTITY fallback"],
+     "summary": "The 'default identity missing → ad hoc + warning' fallback has no automated test; a test would depend on the machine's keychain.",
+     "question": "Test it?", "options": [{"key": "A", "text": "waive (owner sees the warning in quickstart §3)", "files": []}], "recommended": "A", "reasoning": "Non-deterministic per machine."}
+  ]
+}

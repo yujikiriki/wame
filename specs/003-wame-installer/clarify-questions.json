@@ -1,0 +1,21 @@
+{
+  "questions": [
+    {"id": "Q1", "severity": "high", "question": "If macOS attributes the background sync to the inner `wame` command rather than to Wame, how should Full Disk Access for the background sync be handled?", "why": "Resolves the FR-010 marker: whether friends grant access once or twice, and whether the menu-bar app's contract changes.", "kind": "choice",
+     "options": [{"key": "A", "text": "Document a second grant for the inner wame command; no contract change"}, {"key": "B", "text": "Run the background sync through the app (a one-shot app mode), so one grant always covers it"}, {"key": "C", "text": "Ship A now; follow-up for B only if the owner's test shows it is needed"}],
+     "recommended": "C", "reasoning": "Unknown whether the second grant is needed; C only pays for B if real."},
+    {"id": "Q2", "severity": "high", "question": "Should `wame uninstall --purge` also delete config.toml and the wame data folder itself?", "why": "Resolves the FR-015 marker: whether an uninstall can leave nothing behind.", "kind": "choice",
+     "options": [{"key": "A", "text": "Yes: --purge removes the whole wame data folder including config.toml; without --purge everything is kept"}, {"key": "B", "text": "No: --purge removes only index, snapshots and audit log; config.toml is always kept"}],
+     "recommended": "A", "reasoning": "Two clear modes (keep everything / leave nothing); a reinstall recreates the default config."},
+    {"id": "Q3", "severity": "high", "question": "Should the login item start the menu-bar app for every user account on the Mac, or only for the person who installed it?", "why": "Visible behaviour on shared Macs; system-wide vs per-person login item.", "kind": "choice",
+     "options": [{"key": "A", "text": "Every user account (one system login item from the package)"}, {"key": "B", "text": "Only the installing person (per-person login item from the per-person setup)"}],
+     "recommended": "A", "reasoning": "Simplest, no new CLI surface; shared Macs are rare for this audience."},
+    {"id": "Q4", "severity": "low", "question": "What is the Spanish title of Part I?", "why": "Wording only.", "kind": "short", "options": [], "recommended": "Para amigos, familia y despistados", "reasoning": "Keeps the playful tone without being rude."},
+    {"id": "Q5", "severity": "medium", "question": "What should the installer do when /usr/local/bin/wame exists and is not a link into the app?", "why": "Edge case in Story 1.", "kind": "choice",
+     "options": [{"key": "A", "text": "Replace it with the link and log the replaced target"}, {"key": "B", "text": "Leave it and log a warning"}],
+     "recommended": "A", "reasoning": "The installed version should be the one on PATH; the log records what was replaced."},
+    {"id": "Q6", "severity": "medium", "question": "Does the web page include screenshots?", "why": "Self-contained means embedded images; page weight.", "kind": "choice",
+     "options": [{"key": "A", "text": "No screenshots; only the inline menu-bar glyph as SVG"}, {"key": "B", "text": "Embedded screenshots"}],
+     "recommended": "A", "reasoning": "Minimal academic style; screenshots age with every macOS release."},
+    {"id": "Q7", "severity": "low", "question": "What is the first release version?", "why": "Default cheap to change.", "kind": "short", "options": [], "recommended": "0.1.0", "reasoning": "Matches the current workspace version."}
+  ]
+}

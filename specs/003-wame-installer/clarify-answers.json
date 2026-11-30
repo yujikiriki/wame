@@ -1,0 +1,12 @@
+{
+  "answers": [
+    {"id": "Q1", "answer": "B", "source": "human"},
+    {"id": "Q2", "answer": "A", "source": "human"},
+    {"id": "Q3", "answer": "B", "source": "human"},
+    {"id": "Q4", "answer": "Para amigos, familia y despistados", "source": "orchestrator"},
+    {"id": "Q5", "answer": "A", "source": "orchestrator"},
+    {"id": "Q6", "answer": "A", "source": "orchestrator"},
+    {"id": "Q7", "answer": "0.1.0", "source": "orchestrator"}
+  ],
+  "dropped": []
+}

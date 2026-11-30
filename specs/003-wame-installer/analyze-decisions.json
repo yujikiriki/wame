@@ -1,0 +1,8 @@
+{"decisions": [
+  {"id": "E1", "decision": "A", "source": "human", "note": "owner: 'assume the default' (recommended option A)"},
+  {"id": "E2", "decision": "A", "source": "orchestrator"},
+  {"id": "E3", "decision": "A", "source": "orchestrator"},
+  {"id": "E4", "decision": "A", "source": "orchestrator"},
+  {"id": "E5", "decision": "A", "source": "orchestrator"},
+  {"id": "E6", "decision": "waive", "source": "orchestrator"}
+]}

@@ -1,0 +1,6 @@
+{
+  "questions": [
+    {"id": "R1", "severity": "medium", "question": "How does the scheduled job start a second, short-lived instance of Wame while the menu-bar instance is running?", "why": "Mechanism detail for FR-010; belongs in plan/research.", "kind": "short", "options": [], "recommended": "Decide in plan research", "reasoning": "The spec states the behaviour; the mechanism is a technical choice."},
+    {"id": "R2", "severity": "low", "question": "Where does the one-shot mode's outcome go, since the app writes no files?", "why": "Observability of background syncs.", "kind": "short", "options": [], "recommended": "Exit status only; wame status shows freshness", "reasoning": "Matches today's launch agent, whose output goes nowhere (wame-4kf.8)."}
+  ]
+}

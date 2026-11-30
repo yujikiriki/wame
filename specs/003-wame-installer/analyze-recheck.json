@@ -1,0 +1,3 @@
+{"findings": [
+  {"id": "RE1", "category": "Ambiguity", "severity": "LOW", "locations": ["tasks.md:T021"], "summary": "T021's file list is 'as reported' by design (fix-up task, same pattern as 002 T047).", "question": "Keep?", "options": [{"key": "A", "text": "waive", "files": []}], "recommended": "A", "reasoning": "The reviewer checks each fix against the owning task's files."}
+]}
