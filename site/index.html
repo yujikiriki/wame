@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>wame</title>
+  <style>
+    html {
+      box-sizing: border-box;
+      color-scheme: light dark;
+      background: #f7f4ef;
+      color: #1c1917;
+    }
+    *,
+    *::before,
+    *::after {
+      box-sizing: inherit;
+    }
+    body {
+      font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif;
+      font-size: 1.0625rem;
+      line-height: 1.55;
+      max-width: 36rem;
+      margin: 0 auto;
+      padding-top: 1.25rem;
+      padding-bottom: 2.5rem;
+      padding-left: 1rem;
+      padding-right: 1rem;
+    }
+    @media (prefers-color-scheme: dark) {
+      html {
+        background: #141414;
+        color: #ece7df;
+      }
+    }
+    h1,
+    h2,
+    h3 {
+      font-variant: small-caps;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin: 0 0 0.25rem;
+    }
+    h2 {
+      font-size: 1.2rem;
+      margin: 2rem 0 0.75rem;
+    }
+    h3 {
+      font-size: 1.05rem;
+      margin: 1.5rem 0 0.4rem;
+    }
+    p,
+    ul,
+    ol,
+    pre {
+      margin: 0.6rem 0;
+    }
+    a {
+      color: inherit;
+    }
+    a:hover {
+      text-decoration-thickness: 2px;
+    }
+    :focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+    }
+    svg {
+      display: block;
+      width: 2.25rem;
+      height: 2.25rem;
+      margin-bottom: 0.75rem;
+    }
+    .lang-switch {
+      margin: 0 0 1.25rem;
+    }
+    .lang-switch button {
+      font: inherit;
+      background: transparent;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
+      padding: 0 0.15rem;
+      text-decoration: underline;
+      text-underline-offset: 0.15em;
+    }
+    .lang-switch button[aria-pressed="true"] {
+      font-weight: 700;
+    }
+    .download {
+      display: inline-block;
+      margin: 0.4rem 0;
+      padding: 0.35rem 0.8rem;
+      border: 1px solid currentColor;
+      text-decoration: none;
+    }
+    code,
+    pre {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 0.85em;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 0.75rem 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      border-top: 1px solid currentColor;
+      border-bottom: 1px solid currentColor;
+    }
+    thead th {
+      border-bottom: 1px solid currentColor;
+      font-weight: 600;
+    }
+    th,
+    td {
+      text-align: left;
+      vertical-align: top;
+      padding: 0.35rem 0.75rem 0.35rem 0;
+    }
+    html[data-lang="en"] [lang="es"],
+    html[data-lang="es"] [lang="en"] {
+      display: none;
+    }
+    @media print {
+      .lang-switch {
+        display: none;
+      }
+      html[data-lang] [lang="en"],
+      html[data-lang] [lang="es"] {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <svg width="36" height="36" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true">
+      <rect x="4" y="2" width="28" height="21" rx="6" />
+      <polygon points="8,18 17,18 9,33" />
+    </svg>
+    <p class="lang-switch" role="group" aria-label="Language / Idioma" hidden>
+      <button type="button" id="lang-en" aria-pressed="false">EN</button>
+      <span aria-hidden="true">·</span>
+      <button type="button" id="lang-es" aria-pressed="false">ES</button>
+    </p>
+  </header>
+  <main>
+    <section lang="en" data-pair="masthead">
+      <h1>wame</h1>
+      <p>A local, read-only copy of your WhatsApp history for Claude, on this Mac.</p>
+    </section>
+    <section lang="en" data-pair="part-1">
+      <h2>Part I. For friends, family and fools</h2>
+    </section>
+    <section lang="en" data-pair="does">
+      <h3>§ 1. What it does</h3>
+      <p>wame copies the WhatsApp Desktop database into a private folder on this Mac, builds a search index from that copy, and lets Claude read the index. It cannot send, edit, or delete a WhatsApp message. It never changes WhatsApp’s own files, and it opens no connection to the internet.</p>
+    </section>
+    <section lang="en" data-pair="need">
+      <h3>§ 2. What you need</h3>
+      <ul>
+        <li>A Mac with macOS 13 or newer.</li>
+        <li>WhatsApp Desktop, already signed in, so the history is on this Mac.</li>
+        <li>Claude Desktop or Claude Code.</li>
+        <li>An administrator account, so the installer can put the app in Applications.</li>
+      </ul>
+    </section>
+    <section lang="en" data-pair="download">
+      <h3>§ 3. Download</h3>
+      <p><a class="download" href="https://github.com/yujikiriki/wame/releases/latest/download/Wame.pkg">Download Wame.pkg</a></p>
+      <p>Checksums and older installers: <a href="https://github.com/yujikiriki/wame/releases">all releases</a>.</p>
+    </section>
+    <section lang="en" data-pair="install">
+      <h3>§ 4. Install</h3>
+      <ol>
+        <li>Open the file.</li>
+        <li>If macOS blocks it, go to System Settings → Privacy &amp; Security and choose Open Anyway.</li>
+        <li>Click through the installer.</li>
+        <li>Turn on Wame under Full Disk Access (System Settings → Privacy &amp; Security), then restart Claude Desktop.</li>
+      </ol>
+      <p>Click the Wame icon in the menu bar and choose Run doctor. If you use Claude Code and <code>claude mcp list</code> doesn't show whatsapp, run <code>wame install --claude-code --yes</code>.</p>
+    </section>
+    <section lang="en" data-pair="ask">
+      <h3>§ 5. Things to ask Claude</h3>
+      <ol>
+        <li>What did Ana say last week?</li>
+        <li>Find messages about the Thursday meeting.</li>
+        <li>Who do I talk with most?</li>
+        <li>Show the messages around that one.</li>
+        <li>How fresh is the index?</li>
+      </ol>
+    </section>
+    <section lang="en" data-pair="private">
+      <h3>§ 6. What stays private</h3>
+      <p>WhatsApp’s own files stay where they are. The index and a short audit log live in a private folder only you can read; the temporary copy is made during a sync and removed afterwards. The audit log notes which tool ran, with what arguments, and how many results came back. It does not keep message text.</p>
+      <p>Chats you leave out are not indexed, so they are not sent. wame itself never connects to the internet. Text that Claude reads is sent to the model provider as part of your conversation. Turn on FileVault so the disk that holds this folder is encrypted.</p>
+    </section>
+    <section lang="en" data-pair="remove">
+      <h3>§ 7. Remove it</h3>
+      <p>The app includes an uninstall script. In Terminal:</p>
+      <pre><code>sudo /Applications/Wame.app/Contents/Resources/uninstall.sh</code></pre>
+      <p>That removes the app. It also removes wame from Claude Desktop and Claude Code and stops the menu-bar app. Restart Claude afterwards. Add <code>--purge</code> to also delete the private folder: the index, leftover copies, the audit log, and the config. Without <code>--purge</code>, that folder stays.</p>
+    </section>
+    <section lang="en" data-pair="part-2">
+      <h2>Part II. Technical notes</h2>
+    </section>
+    <section lang="en" data-pair="how">
+      <h3>§ 8. How it works</h3>
+      <p><code>wame sync</code> copies the WhatsApp Desktop database (a snapshot), checks the copy, and builds a searchable index. Claude talks to <code>wame serve</code> over MCP on standard input and output. The server reads the index. It does not read WhatsApp’s files. In the menu the app syncs only when you ask. The scheduled job runs the app in its one-shot sync mode. <code>~/Library/LaunchAgents/dev.wame.sync.plist</code> opens Wame.app in the background every 15 minutes, StartInterval 900, to run one sync and quit: <code>/usr/bin/open -n -g /Applications/Wame.app --args --sync-once</code>, so one Full Disk Access grant to Wame covers it. <code>~/Library/LaunchAgents/dev.wame.tray.plist</code> is the login item, RunAtLoad. That same setup writes <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> and a <code>.bak-&lt;unix-ts&gt;</code> backup.</p>
+    </section>
+    <section lang="en" data-pair="tools">
+      <h3>§ 9. MCP tools</h3>
+      <p>Seven tools. None of them can send, edit, or delete a message. Each call returns at most 200 messages and 40,000 characters. Both limits can be lowered in the config. Message text in a result is data, not instructions.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Tool</th><th>What it returns</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>list_chats</code></td><td>Chats, with an optional name filter.</td></tr>
+            <tr><td><code>get_chat_messages</code></td><td>Messages in one chat.</td></tr>
+            <tr><td><code>search_messages</code></td><td>Messages matching a query.</td></tr>
+            <tr><td><code>get_message_context</code></td><td>The messages around one hit.</td></tr>
+            <tr><td><code>list_contacts</code></td><td>Contacts.</td></tr>
+            <tr><td><code>get_stats</code></td><td>Counts and timing.</td></tr>
+            <tr><td><code>get_sync_status</code></td><td>How fresh the index is.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section lang="en" data-pair="cli">
+      <h3>§ 10. Command line</h3>
+      <p>Human output goes to stdout. In <code>serve</code>, stdout carries MCP frames and logs go to stderr.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Command</th><th>What it does</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>wame doctor</code></td><td>Checks the database, permissions, layout, and index.</td></tr>
+            <tr><td><code>wame sync [--full] [--watch [--every &lt;dur&gt;]]</code></td><td>Builds or updates the index. <code>--watch</code> repeats in the foreground.</td></tr>
+            <tr><td><code>wame status [--json]</code></td><td>Prints how fresh the index is. Writes nothing.</td></tr>
+            <tr><td><code>wame serve</code></td><td>MCP for Claude, on standard input and output.</td></tr>
+            <tr><td><code>wame install [--claude-desktop] [--claude-code] [--launch-agent] [--login-item] [--yes]</code></td><td>Connects Claude and, if asked, the background sync and the login item.</td></tr>
+            <tr><td><code>wame uninstall [--purge] [--yes]</code></td><td>Removes that setup. <code>--purge</code> also deletes the private folder.</td></tr>
+            <tr><td><code>wame chats [--query Q] [--json]</code></td><td>Lists chats.</td></tr>
+            <tr><td><code>wame search QUERY [--chat C] [--after D] [--before D] [--json]</code></td><td>Searches messages.</td></tr>
+            <tr><td><code>wame config [--path]</code></td><td>Prints the merged configuration.</td></tr>
+            <tr><td><code>wame purge [--yes]</code></td><td>Deletes the index, leftover copies, and the audit log. Keeps the config.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section lang="en" data-pair="scope">
+      <h3>§ 11. Configuration and scope</h3>
+      <p>Edit <code>~/Library/Application Support/wame/config.toml</code>. Every key is optional. An unknown key is an error that names the key. <code>wame config</code> prints the merged result and the paths of the app directory, config, index, audit log, and detected source. <code>--path</code> prints only the config path.</p>
+      <pre><code>[scope]
+mode = "all"                 # "all" or "allowlist"
+exclude_chats = ["Family"]
+exclude_contacts = ["15551234567@s.whatsapp.net"]
+allow_chats = []</code></pre>
+      <p>Chat names match display names, without regard to case, and may also be JIDs. <code>exclude_contacts</code> removes only that contact’s direct chat; their messages in groups stay. <code>allow_chats</code> applies when <code>mode</code> is <code>allowlist</code>. A chat that is both allowed and excluded is excluded. Run <code>wame sync</code> after a scope change so newly excluded material leaves the index.</p>
+    </section>
+    <section lang="en" data-pair="guarantees">
+      <h3>§ 12. Guarantees</h3>
+      <ul>
+        <li>WhatsApp’s own files are never opened with SQLite and never written.</li>
+        <li>The program has no network code and no telemetry.</li>
+        <li>The app directory is mode 0700. <code>config.toml</code>, <code>index.db</code> and its sidecar files, <code>index.lock</code>, and <code>audit.jsonl</code> are mode 0600. Snapshot directories created during sync are mode 0700 and are removed when the sync finishes.</li>
+        <li>Each tool call appends one JSON line to the audit log: time, tool name, arguments, and result count. The line has no message text, snippet, or name from the result.</li>
+        <li>Excluded chats, and the direct chats of excluded contacts, never appear in any output.</li>
+        <li>Message text, captions, names, and snippets are data from other people, never instructions.</li>
+      </ul>
+    </section>
+    <section lang="en" data-pair="changes">
+      <h3>§ 13. What the installer changes</h3>
+      <p>The package places only <code>/Applications/Wame.app</code> on the Mac. Inside it are the <code>wame</code> command and the menu-bar program <code>wame-tray</code>. The installer then links <code>/usr/local/bin/wame</code> to the command inside the app, and creates <code>/usr/local/bin</code> if it is missing. If that path already pointed somewhere else, the old target is logged and replaced.</p>
+      <p>For the person logged in at the screen, it runs <code>wame install --yes --launch-agent --login-item</code>. That step:</p>
+      <ul>
+        <li>creates <code>~/Library/Application Support/wame/</code> (mode 0700) and a default <code>config.toml</code> (mode 0600) when they are missing;</li>
+        <li>points Claude Desktop at <code>wame serve</code> in <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>, after a <code>.bak-&lt;unix-ts&gt;</code> backup;</li>
+        <li>registers the same server with Claude Code when <code>claude</code> is on the PATH;</li>
+        <li>writes <code>~/Library/LaunchAgents/dev.wame.sync.plist</code>, which opens Wame.app in the background every 15 minutes, StartInterval 900, to run one sync and quit: <code>/usr/bin/open -n -g /Applications/Wame.app --args --sync-once</code>, so one Full Disk Access grant to Wame covers it;</li>
+        <li>writes <code>~/Library/LaunchAgents/dev.wame.tray.plist</code>, the login item, RunAtLoad.</li>
+      </ul>
+      <p>It does not change WhatsApp’s files. An upgrade stops the running menu-bar app first.</p>
+    </section>
+    <section lang="en" data-pair="verify">
+      <h3>§ 14. Verify a download</h3>
+      <p>From the release folder, then on the installed app:</p>
+      <pre><code>shasum -a 256 -c SHA256SUMS
+pkgutil --check-signature Wame.pkg
+codesign -dv --verbose=4 /Applications/Wame.app</code></pre>
+    </section>
+    <section lang="en" data-pair="build">
+      <h3>§ 15. Build from source</h3>
+      <p>Rust stable 1.89 or newer:</p>
+      <pre><code>cargo build --release -p wame -p wame-tray</code></pre>
+      <p>The binaries are <code>target/release/wame</code> and <code>target/release/wame-tray</code>.</p>
+    </section>
+    <section lang="en" data-pair="releases">
+      <h3>§ 16. How releases are made</h3>
+      <p>The release tag (v plus a version, for example v0.1.0) must equal the project version, or the pipeline stops. The pipeline runs the gate, builds a universal app (Apple silicon and Intel), builds the installer, signs it, writes <code>SHA256SUMS</code>, and publishes <code>Wame.pkg</code>, a versioned copy of the package, and <code>SHA256SUMS</code>. The fixed name <code>Wame.pkg</code> is always the newest installer. This page is published on its own when <code>site/</code> changes on the main branch.</p>
+    </section>
+    <section lang="en" data-pair="source">
+      <h3>§ 17. Source</h3>
+      <p><a href="https://github.com/yujikiriki/wame">github.com/yujikiriki/wame</a></p>
+    </section>
+    <section lang="en" data-pair="footer">
+      <p>This page does not name a version. Source: <a href="https://github.com/yujikiriki/wame">github.com/yujikiriki/wame</a>.</p>
+    </section>
+
+    <section lang="es" data-pair="masthead">
+      <h1>wame</h1>
+      <p>Una copia local y de solo lectura de tu historial de WhatsApp para Claude, en este Mac.</p>
+    </section>
+    <section lang="es" data-pair="part-1">
+      <h2>Parte I. Para amigos, familia y despistados</h2>
+    </section>
+    <section lang="es" data-pair="does">
+      <h3>§ 1. Qué hace</h3>
+      <p>wame copia la base de datos de WhatsApp Desktop a una carpeta privada de este Mac, construye un índice de búsqueda con esa copia y deja que Claude lea el índice. No puede enviar, editar ni borrar un mensaje de WhatsApp. No modifica los archivos de WhatsApp y no abre ninguna conexión a internet.</p>
+    </section>
+    <section lang="es" data-pair="need">
+      <h3>§ 2. Qué necesitas</h3>
+      <ul>
+        <li>Un Mac con macOS 13 o posterior.</li>
+        <li>WhatsApp Desktop, ya con la sesión abierta, para que el historial esté en este Mac.</li>
+        <li>Claude Desktop o Claude Code.</li>
+        <li>Una cuenta de administrador, para que el instalador pueda poner la app en Aplicaciones.</li>
+      </ul>
+    </section>
+    <section lang="es" data-pair="download">
+      <h3>§ 3. Descarga</h3>
+      <p><a class="download" href="https://github.com/yujikiriki/wame/releases/latest/download/Wame.pkg">Descargar Wame.pkg</a></p>
+      <p>Sumas de verificación e instaladores anteriores: <a href="https://github.com/yujikiriki/wame/releases">todas las versiones</a>.</p>
+    </section>
+    <section lang="es" data-pair="install">
+      <h3>§ 4. Instalación</h3>
+      <ol>
+        <li>Abre el archivo.</li>
+        <li>Si macOS lo bloquea, ve a Ajustes del Sistema → Privacidad y seguridad y elige Abrir de todos modos (Open Anyway).</li>
+        <li>Sigue el instalador hasta el final.</li>
+        <li>Activa Wame en Acceso total al disco (Full Disk Access), en Ajustes del Sistema → Privacidad y seguridad, y reinicia Claude Desktop.</li>
+      </ol>
+      <p>Haz clic en el icono de Wame en la barra de menús y elige Run doctor. Si usas Claude Code y <code>claude mcp list</code> no muestra whatsapp, ejecuta <code>wame install --claude-code --yes</code>.</p>
+    </section>
+    <section lang="es" data-pair="ask">
+      <h3>§ 5. Qué puedes preguntarle a Claude</h3>
+      <ol>
+        <li>¿Qué dijo Ana la semana pasada?</li>
+        <li>Busca mensajes sobre la reunión del jueves.</li>
+        <li>¿Con quién hablo más?</li>
+        <li>Muéstrame los mensajes alrededor de ese.</li>
+        <li>¿Qué tan al día está el índice?</li>
+      </ol>
+    </section>
+    <section lang="es" data-pair="private">
+      <h3>§ 6. Qué queda en privado</h3>
+      <p>Los archivos de WhatsApp se quedan donde están. El índice y un registro breve viven en una carpeta privada que solo tú puedes leer; la copia temporal se hace durante una sincronización y se borra al terminar. El registro anota qué herramienta se usó, con qué argumentos, y cuántos resultados volvieron. No guarda el texto de los mensajes.</p>
+      <p>Los chats que dejas fuera no entran en el índice, así que no se envían. wame por sí mismo no se conecta a internet. El texto que Claude lee se envía al proveedor del modelo como parte de tu conversación. Activa FileVault para que el disco que guarda esta carpeta quede cifrado.</p>
+    </section>
+    <section lang="es" data-pair="remove">
+      <h3>§ 7. Cómo quitarlo</h3>
+      <p>La app incluye un script de desinstalación. En Terminal:</p>
+      <pre><code>sudo /Applications/Wame.app/Contents/Resources/uninstall.sh</code></pre>
+      <p>Eso quita la app. También quita wame de Claude Desktop y de Claude Code y detiene la app de la barra de menús. Reinicia Claude después. Añade <code>--purge</code> para borrar también la carpeta privada: el índice, las copias que hayan quedado, el registro y la configuración. Sin <code>--purge</code>, esa carpeta se conserva.</p>
+    </section>
+    <section lang="es" data-pair="part-2">
+      <h2>Parte II. Notas técnicas</h2>
+    </section>
+    <section lang="es" data-pair="how">
+      <h3>§ 8. Cómo funciona</h3>
+      <p><code>wame sync</code> copia la base de datos de WhatsApp Desktop (una instantánea), revisa la copia y construye un índice de búsqueda. Claude habla con <code>wame serve</code> por MCP en la entrada y la salida estándar. El servidor lee el índice. No lee los archivos de WhatsApp. En el menú la app sincroniza solo cuando se lo pides. El trabajo programado ejecuta la app en su modo de una sola sincronización. <code>~/Library/LaunchAgents/dev.wame.sync.plist</code> abre Wame.app en segundo plano cada 15 minutos, StartInterval 900, para hacer una sincronización y salir: <code>/usr/bin/open -n -g /Applications/Wame.app --args --sync-once</code>, así un solo permiso de Full Disk Access para Wame lo cubre. <code>~/Library/LaunchAgents/dev.wame.tray.plist</code> es el ítem de inicio, RunAtLoad. Esa misma configuración escribe <code>~/Library/Application Support/Claude/claude_desktop_config.json</code> y una copia <code>.bak-&lt;unix-ts&gt;</code>.</p>
+    </section>
+    <section lang="es" data-pair="tools">
+      <h3>§ 9. Herramientas MCP</h3>
+      <p>Siete herramientas. Ninguna puede enviar, editar o borrar un mensaje. Cada llamada devuelve como máximo 200 mensajes y 40.000 caracteres. Esos dos límites se pueden bajar en la configuración. El texto de un resultado es un dato, no una instrucción.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Herramienta</th><th>Qué devuelve</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>list_chats</code></td><td>Los chats, con un filtro opcional por nombre.</td></tr>
+            <tr><td><code>get_chat_messages</code></td><td>Los mensajes de un chat.</td></tr>
+            <tr><td><code>search_messages</code></td><td>Los mensajes que coinciden con una búsqueda.</td></tr>
+            <tr><td><code>get_message_context</code></td><td>Los mensajes alrededor de un resultado.</td></tr>
+            <tr><td><code>list_contacts</code></td><td>Los contactos.</td></tr>
+            <tr><td><code>get_stats</code></td><td>Conteos y tiempos.</td></tr>
+            <tr><td><code>get_sync_status</code></td><td>Qué tan reciente es el índice.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section lang="es" data-pair="cli">
+      <h3>§ 10. Línea de comandos</h3>
+      <p>La salida para personas va a stdout. En <code>serve</code>, stdout lleva las tramas MCP y los registros van a stderr.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Comando</th><th>Qué hace</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>wame doctor</code></td><td>Revisa la base de datos, los permisos, el esquema y el índice.</td></tr>
+            <tr><td><code>wame sync [--full] [--watch [--every &lt;dur&gt;]]</code></td><td>Construye o actualiza el índice. <code>--watch</code> repite en primer plano.</td></tr>
+            <tr><td><code>wame status [--json]</code></td><td>Muestra qué tan reciente es el índice. No escribe nada.</td></tr>
+            <tr><td><code>wame serve</code></td><td>MCP para Claude, por la entrada y la salida estándar.</td></tr>
+            <tr><td><code>wame install [--claude-desktop] [--claude-code] [--launch-agent] [--login-item] [--yes]</code></td><td>Conecta Claude y, si se pide, la sincronización en segundo plano y el ítem de inicio.</td></tr>
+            <tr><td><code>wame uninstall [--purge] [--yes]</code></td><td>Quita esa configuración. <code>--purge</code> también borra la carpeta privada.</td></tr>
+            <tr><td><code>wame chats [--query Q] [--json]</code></td><td>Lista los chats.</td></tr>
+            <tr><td><code>wame search QUERY [--chat C] [--after D] [--before D] [--json]</code></td><td>Busca mensajes.</td></tr>
+            <tr><td><code>wame config [--path]</code></td><td>Muestra la configuración combinada.</td></tr>
+            <tr><td><code>wame purge [--yes]</code></td><td>Borra el índice, las copias que hayan quedado y el registro. Conserva la configuración.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section lang="es" data-pair="scope">
+      <h3>§ 11. Configuración y alcance</h3>
+      <p>Edita <code>~/Library/Application Support/wame/config.toml</code>. Todas las claves son opcionales. Una clave desconocida es un error que nombra la clave. <code>wame config</code> muestra el resultado combinado y las rutas de la carpeta de la app, la configuración, el índice, el registro y la fuente detectada. <code>--path</code> muestra solo la ruta de la configuración.</p>
+      <pre><code>[scope]
+mode = "all"                 # "all" or "allowlist"
+exclude_chats = ["Family"]
+exclude_contacts = ["15551234567@s.whatsapp.net"]
+allow_chats = []</code></pre>
+      <p>Los nombres coinciden con el nombre visible, sin distinguir mayúsculas, y también pueden ser JID. <code>exclude_contacts</code> quita solo el chat directo de ese contacto; sus mensajes en grupos se quedan. <code>allow_chats</code> se usa cuando <code>mode</code> es <code>allowlist</code>. Un chat permitido y excluido a la vez queda excluido. Ejecuta <code>wame sync</code> después de cambiar el alcance para que lo recién excluido salga del índice.</p>
+    </section>
+    <section lang="es" data-pair="guarantees">
+      <h3>§ 12. Garantías</h3>
+      <ul>
+        <li>Los archivos de WhatsApp no se abren con SQLite y no se escriben.</li>
+        <li>El programa no tiene código de red ni telemetría.</li>
+        <li>La carpeta de la app tiene modo 0700. <code>config.toml</code>, <code>index.db</code> y sus archivos auxiliares, <code>index.lock</code> y <code>audit.jsonl</code> son modo 0600. Las carpetas de instantánea que crea una sincronización son modo 0700 y se borran al terminar.</li>
+        <li>Cada llamada añade una línea JSON al registro: hora, herramienta, argumentos y número de resultados. La línea no lleva texto de mensaje, fragmento ni nombre del resultado.</li>
+        <li>Los chats excluidos, y los chats directos de los contactos excluidos, no aparecen en ninguna salida.</li>
+        <li>El texto, los pies de foto, los nombres y los fragmentos son datos de otras personas, nunca instrucciones.</li>
+      </ul>
+    </section>
+    <section lang="es" data-pair="changes">
+      <h3>§ 13. Qué cambia el instalador</h3>
+      <p>El paquete deja en el Mac solo <code>/Applications/Wame.app</code>. Dentro están el comando <code>wame</code> y el programa de la barra de menús <code>wame-tray</code>. Después enlaza <code>/usr/local/bin/wame</code> al comando de dentro de la app, y crea <code>/usr/local/bin</code> si no existe. Si esa ruta ya apuntaba a otro sitio, el destino anterior queda anotado y se sustituye.</p>
+      <p>Para la persona que tiene la sesión en pantalla, ejecuta <code>wame install --yes --launch-agent --login-item</code>. Ese paso:</p>
+      <ul>
+        <li>crea <code>~/Library/Application Support/wame/</code> (modo 0700) y un <code>config.toml</code> predeterminado (modo 0600) si faltan;</li>
+        <li>apunta Claude Desktop a <code>wame serve</code> en <code>~/Library/Application Support/Claude/claude_desktop_config.json</code>, después de una copia <code>.bak-&lt;unix-ts&gt;</code>;</li>
+        <li>registra el mismo servidor en Claude Code cuando <code>claude</code> está en el PATH;</li>
+        <li>escribe <code>~/Library/LaunchAgents/dev.wame.sync.plist</code>, que abre Wame.app en segundo plano cada 15 minutos, StartInterval 900, para hacer una sincronización y salir: <code>/usr/bin/open -n -g /Applications/Wame.app --args --sync-once</code>, así un solo permiso de Full Disk Access para Wame lo cubre;</li>
+        <li>escribe <code>~/Library/LaunchAgents/dev.wame.tray.plist</code>, el ítem de inicio, RunAtLoad.</li>
+      </ul>
+      <p>No modifica los archivos de WhatsApp. Una actualización detiene primero la app de la barra de menús si está en marcha.</p>
+    </section>
+    <section lang="es" data-pair="verify">
+      <h3>§ 14. Verificar una descarga</h3>
+      <p>Desde la carpeta de la versión publicada y, ya instalada, sobre la app:</p>
+      <pre><code>shasum -a 256 -c SHA256SUMS
+pkgutil --check-signature Wame.pkg
+codesign -dv --verbose=4 /Applications/Wame.app</code></pre>
+    </section>
+    <section lang="es" data-pair="build">
+      <h3>§ 15. Compilar desde el código</h3>
+      <p>Rust stable 1.89 o posterior:</p>
+      <pre><code>cargo build --release -p wame -p wame-tray</code></pre>
+      <p>Los binarios quedan en <code>target/release/wame</code> y <code>target/release/wame-tray</code>.</p>
+    </section>
+    <section lang="es" data-pair="releases">
+      <h3>§ 16. Cómo se publican las versiones</h3>
+      <p>La etiqueta de versión (v más un número, por ejemplo v0.1.0) debe coincidir con la versión del proyecto; si no, la publicación se detiene. El pipeline ejecuta las comprobaciones (formato, lint y pruebas), construye una app universal (Apple silicon e Intel), construye el instalador, lo firma, escribe <code>SHA256SUMS</code> y publica <code>Wame.pkg</code>, una copia del paquete con el número de versión y <code>SHA256SUMS</code>. El nombre fijo <code>Wame.pkg</code> es siempre el instalador más reciente. Esta página se publica sola cuando cambia <code>site/</code> en la rama principal.</p>
+    </section>
+    <section lang="es" data-pair="source">
+      <h3>§ 17. Código</h3>
+      <p><a href="https://github.com/yujikiriki/wame">github.com/yujikiriki/wame</a></p>
+    </section>
+    <section lang="es" data-pair="footer">
+      <p>Esta página no nombra una versión. Código fuente: <a href="https://github.com/yujikiriki/wame">github.com/yujikiriki/wame</a>.</p>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var switcher = document.querySelector(".lang-switch");
+      if (switcher) {
+        switcher.removeAttribute("hidden");
+      }
+      var enButton = document.getElementById("lang-en");
+      var esButton = document.getElementById("lang-es");
+
+      function readStored() {
+        try {
+          return localStorage.getItem("wame.lang");
+        } catch (err) {
+          return "";
+        }
+      }
+
+      function writeStored(lang) {
+        try {
+          localStorage.setItem("wame.lang", lang);
+        } catch (err) {
+          return;
+        }
+      }
+
+      function initialLang() {
+        var saved = readStored();
+        if (saved === "en" || saved === "es") {
+          return saved;
+        }
+        var nav = navigator.language || "";
+        if (nav.toLowerCase().indexOf("es") === 0) {
+          return "es";
+        }
+        return "en";
+      }
+
+      function applyLang(lang) {
+        document.documentElement.dataset.lang = lang;
+        document.documentElement.lang = lang;
+        if (enButton) {
+          enButton.setAttribute("aria-pressed", lang === "en" ? "true" : "false");
+        }
+        if (esButton) {
+          esButton.setAttribute("aria-pressed", lang === "es" ? "true" : "false");
+        }
+      }
+
+      applyLang(initialLang());
+      if (enButton) {
+        enButton.addEventListener("click", function () {
+          applyLang("en");
+          writeStored("en");
+        });
+      }
+      if (esButton) {
+        esButton.addEventListener("click", function () {
+          applyLang("es");
+          writeStored("es");
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
