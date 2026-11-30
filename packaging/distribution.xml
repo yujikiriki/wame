@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Wame</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <options customize="never" hostArchitectures="x86_64,arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="13.0"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="wame"/>
+    </choices-outline>
+    <choice id="wame" title="Wame" start_selected="true" visible="false">
+        <pkg-ref id="dev.wame.pkg"/>
+    </choice>
+    <!-- The productbuild package path must contain this component package (scripts/package.sh). -->
+    <pkg-ref id="dev.wame.pkg" auth="root">#WameComponent.pkg</pkg-ref>
+</installer-gui-script>
