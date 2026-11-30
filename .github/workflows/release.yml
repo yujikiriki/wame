@@ -1,0 +1,201 @@
+# Publish a signed release for a v* tag.
+# Contract: specs/003-wame-installer/contracts/release-pipeline.md
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against the workspace version
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(cargo metadata --format-version 1 --no-deps --locked --offline | python3 -c '
+          import json, sys
+          meta = json.load(sys.stdin)
+          root = meta["workspace_root"].rstrip("/")
+          want = root + "/crates/wame/Cargo.toml"
+          found = [package["version"] for package in meta["packages"] if package.get("manifest_path") == want]
+          if len(found) != 1:
+              sys.stderr.write("release.yml: crates/wame version missing from cargo metadata\n")
+              raise SystemExit(1)
+          print(found[0])
+          ')
+          if [ "$tag" != "$version" ]; then
+            echo "tag=${tag} version=${version}" >&2
+            exit 1
+          fi
+
+      - name: Refuse to publish without a signing certificate
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MACOS_CERT_P12" ]; then
+            echo "MACOS_CERT_P12 secret missing; not publishing" >&2
+            exit 1
+          fi
+
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --version 0.21.0 --locked
+
+      - name: Run the gate
+        run: scripts/gate.sh
+
+      - name: Add both macOS targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Import the signing certificate into a temporary keychain
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          DEVELOPER_ID_APP_P12: ${{ secrets.DEVELOPER_ID_APP_P12 }}
+          DEVELOPER_ID_INSTALLER_P12: ${{ secrets.DEVELOPER_ID_INSTALLER_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/wame-signing.keychain-db"
+          keychain_password=$(openssl rand -base64 32)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          cert="$RUNNER_TEMP/wame-cert.p12"
+          printf '%s' "$MACOS_CERT_P12" | base64 -D > "$cert"
+          security import "$cert" -k "$keychain" -P "$MACOS_CERT_PASSWORD" -f pkcs12 -T /usr/bin/codesign -T /usr/bin/productsign
+          rm -f "$cert"
+          if [ -n "$DEVELOPER_ID_APP_P12" ] && [ -n "$DEVELOPER_ID_INSTALLER_P12" ] && [ -n "$DEVELOPER_ID_PASSWORD" ] && [ -n "$NOTARY_APPLE_ID" ] && [ -n "$NOTARY_TEAM_ID" ] && [ -n "$NOTARY_PASSWORD" ]; then
+            app_p12="$RUNNER_TEMP/wame-dev-id-app.p12"
+            inst_p12="$RUNNER_TEMP/wame-dev-id-installer.p12"
+            printf '%s' "$DEVELOPER_ID_APP_P12" | base64 -D > "$app_p12"
+            printf '%s' "$DEVELOPER_ID_INSTALLER_P12" | base64 -D > "$inst_p12"
+            security import "$app_p12" -k "$keychain" -P "$DEVELOPER_ID_PASSWORD" -f pkcs12 -T /usr/bin/codesign -T /usr/bin/productsign
+            security import "$inst_p12" -k "$keychain" -P "$DEVELOPER_ID_PASSWORD" -f pkcs12 -T /usr/bin/codesign -T /usr/bin/productsign
+            rm -f "$app_p12" "$inst_p12"
+            sign_identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | sed -n '1p')
+            installer_identity=$(security find-identity -v "$keychain" | sed -n 's/.*"\(Developer ID Installer:[^"]*\)".*/\1/p' | sed -n '1p')
+            if [ -z "$sign_identity" ] || [ -z "$installer_identity" ]; then
+              echo "Developer ID identities not found in the temporary keychain" >&2
+              exit 1
+            fi
+            notary_profile=wame-notary
+            security default-keychain -s "$keychain"
+            xcrun notarytool store-credentials "$notary_profile" \
+              --apple-id "$NOTARY_APPLE_ID" \
+              --team-id "$NOTARY_TEAM_ID" \
+              --password "$NOTARY_PASSWORD" \
+              --keychain "$keychain"
+            {
+              echo "DEVELOPER_ID=1"
+              echo "NOTARY_PROFILE=$notary_profile"
+              echo "SIGN_IDENTITY<<WAME_SIGN_IDENTITY"
+              echo "$sign_identity"
+              echo "WAME_SIGN_IDENTITY"
+              echo "INSTALLER_IDENTITY<<WAME_INSTALLER_IDENTITY"
+              echo "$installer_identity"
+              echo "WAME_INSTALLER_IDENTITY"
+            } >> "$GITHUB_ENV"
+          else
+            security find-certificate -c "wame Local Signing" -p "$keychain" > "$RUNNER_TEMP/wame-cert.pem"
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/wame-cert.pem"
+            if ! security find-identity -v -p codesigning "$keychain" | grep -F '"wame Local Signing"' >/dev/null; then
+              echo "signing identity 'wame Local Signing' not usable; not publishing" >&2
+              exit 1
+            fi
+            echo "SIGN_IDENTITY=wame Local Signing" >> "$GITHUB_ENV"
+          fi
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
+          existing=$(security list-keychains -d user | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
+          # shellcheck disable=SC2086 # keychain paths are split on purpose
+          security list-keychains -d user -s "$keychain" $existing
+
+      - name: Build and package
+        run: scripts/package.sh
+
+      - name: Refuse an ad-hoc signature
+        run: |
+          set -euo pipefail
+          info=$(codesign -dvv dist/stage/Applications/Wame.app 2>&1)
+          case "$info" in
+            *Signature=adhoc*)
+              echo "refusing ad-hoc signature; not publishing" >&2
+              exit 1
+              ;;
+          esac
+          if [ -z "${DEVELOPER_ID:-}" ]; then
+            case "$info" in
+              *"Authority=wame Local Signing"*) ;;
+              *)
+                echo "expected Authority=wame Local Signing; not publishing" >&2
+                exit 1
+                ;;
+            esac
+          fi
+
+      - name: Check both binaries are universal
+        run: |
+          set -euo pipefail
+          wame_bin="dist/stage/Applications/Wame.app/Contents/MacOS/wame"
+          tray_bin="dist/stage/Applications/Wame.app/Contents/MacOS/wame-tray"
+          check_universal() {
+            bin=$1
+            archs=$(lipo -archs "$bin")
+            for need in x86_64 arm64; do
+              case " $archs " in
+                *" $need "*) ;;
+                *)
+                  echo "lipo -archs $bin is missing $need (got: $archs)" >&2
+                  exit 1
+                  ;;
+              esac
+            done
+          }
+          check_universal "$wame_bin"
+          check_universal "$tray_bin"
+
+      - name: Write SHA256SUMS
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          (cd dist && shasum -a 256 Wame.pkg "Wame-${version}.pkg" > SHA256SUMS)
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            dist/Wame.pkg \
+            "dist/Wame-${version}.pkg" \
+            dist/SHA256SUMS \
+            --title "Wame ${version}" \
+            --generate-notes
+
+      - name: Delete the temporary keychain
+        if: always()
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/wame-signing.keychain-db"
+          if [ -f "$keychain" ]; then
+            security delete-keychain "$keychain"
+          fi
+          rm -f \
+            "$RUNNER_TEMP/wame-cert.p12" \
+            "$RUNNER_TEMP/wame-cert.pem" \
+            "$RUNNER_TEMP/wame-dev-id-app.p12" \
+            "$RUNNER_TEMP/wame-dev-id-installer.p12"
