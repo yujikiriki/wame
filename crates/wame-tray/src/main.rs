@@ -16,6 +16,8 @@ use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use wame_tray::icon;
+use wame_tray::launch::{self, LaunchMode};
+use wame_tray::locate;
 use wame_tray::model::{self, Effect};
 use wame_tray::runner::{self, Job, Outcome};
 
@@ -56,6 +58,17 @@ struct App {
 }
 
 fn main() {
+    if launch::launch_mode(env::args().skip(1)) == LaunchMode::SyncOnce {
+        let exe = env::current_exe().unwrap_or_default();
+        let bin = locate::locate(
+            env::var_os("WAME_BIN").as_deref(),
+            &exe,
+            env::var_os("PATH").as_deref(),
+            Path::is_file,
+        );
+        std::process::exit(launch::sync_once(bin.as_deref()));
+    }
+
     let config = model::TrayConfig::default();
     let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     event_loop.set_activation_policy(tao_activation_policy(config.activation_policy));

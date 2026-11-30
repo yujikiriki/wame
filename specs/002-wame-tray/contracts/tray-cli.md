@@ -31,3 +31,16 @@ Matching on stderr is substring-based and case-sensitive:
   threads.
 
 The one other process the tray starts is `/usr/bin/open <dir>`, for "Open data folder".
+
+## Launch modes
+
+The command list above is unchanged. SyncOnce runs only `wame sync`.
+
+| Mode | When | Behaviour |
+|---|---|---|
+| Menu | default (no `--sync-once` argument) | unchanged: menu-bar icon, menu, five jobs |
+| SyncOnce | any argument equals `--sync-once` | no event loop, no tray icon, no menu, no window; locate `wame` (same order); run `wame sync` (stdin null, stdout/stderr captured and dropped); exit with its exit code; `wame` not found → exit 1 |
+
+Unknown arguments are ignored. A running Menu instance is not affected. If a sync is already running, `wame sync` reports `another sync is running` and the one-shot instance exits with that code.
+
+The scheduled job starts this mode as `open -n -g /Applications/Wame.app --args --sync-once`, so macOS treats Wame as the responsible app for Full Disk Access. This mode writes no files and opens no network connections.
