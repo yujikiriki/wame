@@ -1,0 +1,23 @@
+# Every push and pull request runs the gate, then builds wame on Rust 1.89.
+# Specs: contracts/release-pipeline.md (`ci.yml`). cargo-deny 0.22.2 matches deny.toml (also pinned in release.yml).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup default stable
+      - run: cargo install cargo-deny --version 0.22.2 --locked
+      - run: scripts/gate.sh
+      - run: rustup toolchain install 1.89 --profile minimal
+      - run: cargo +1.89 build -p wame --locked
