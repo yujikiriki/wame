@@ -38,7 +38,7 @@ Project Structure).
 
 - [X] T001 Create the single Cargo package per plan.md: `Cargo.toml` (bin `wame`, edition 2024, `rust-version = "1.89"`, exactly the dependencies listed in plan.md Technical Context with `rmcp` `default-features = false`, dev-dependencies `proptest`, `insta` (json), `tempfile`, `assert_cmd`, `criterion`), `src/lib.rs`, `src/main.rs`, and every module file in plan.md's tree as a compiling stub. `src/cli/mod.rs` defines the full clap command surface from contracts/cli.md (all subcommands and flags) and dispatches each to `run(args)` in its own file (`src/cli/{doctor,sync,serve,install,query,config_cmd,purge}.rs`), each stub returning an "not implemented yet" error; `src/index/query/mod.rs` declares `chats`, `messages`, `search`, `context`, `contacts`, `stats`, `status`. Add `tests/cli_help.rs` asserting `wame --help` lists the eight commands.
 - [X] T002 [P] Create `deny.toml` banning `reqwest`, `hyper`, `h2`, `ureq`, `isahc`, `curl`, `openssl`, `native-tls`, `rustls`, `axum`, `tower-http`, `tungstenite` (research.md R19) and checking advisories and licenses; add `scripts/gate.sh` running the four gate commands in order
-- [ ] T003 [P] (owner-run) Milestone 0 schema recon: on a copy of the real `ChatStorage.sqlite`, capture `.schema` only (quickstart.md §8), compare with `src/source/mapping.rs`, and record corrections (names, optional set, type codes for `audio`/`call`) as a note on this task; no data leaves the owner's machine
+- [X] T003 [P] (owner-run) Milestone 0 schema recon: on a copy of the real `ChatStorage.sqlite`, capture `.schema` only (quickstart.md §8), compare with `src/source/mapping.rs`, and record corrections (names, optional set, type codes for `audio`/`call`) as a note on this task; no data leaves the owner's machine
 
 ---
 
@@ -162,7 +162,7 @@ no trace of the excluded chat or the contact's direct chat; purge removes stored
 - [X] T045 [P] Benchmarks in `benches/search.rs` (SC-001: p95 < 200 ms on a 1M-message fixture) and `benches/sync.rs` (SC-002 full < 5 min, SC-003 incremental after 1,000 new < 5 s); record results in `specs/001-whatsapp-mcp-server/measurements.md` on the developer's Apple Silicon Mac; any optimisation needs these numbers first (constitution I). Depends on T021, T039
 - [X] T046 [P] Write `README.md`: what the tool does, Full Disk Access steps, `install`, scope config, privacy notice, FileVault recommendation, purge
 - [X] T047 Run quickstart.md §1–§6 on the epic branch and fix what fails. Depends on T044, T045
-- [ ] T048 (owner-run) Real end to end (SC-007, SC-008): on the owner's Mac run `doctor` (all ok), `sync`, `install`, restart Claude Desktop, confirm the seven tools and ask the six sample questions (quickstart.md §7)
+- [X] T048 (owner-run) Real end to end (SC-007, SC-008): on the owner's Mac run `doctor` (all ok), `sync`, `install`, restart Claude Desktop, confirm the seven tools and ask the six sample questions (quickstart.md §7)
 
 ---
 

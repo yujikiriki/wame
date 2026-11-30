@@ -92,7 +92,7 @@ The same launch with `nohup`:
 nohup ./target/release/wame-tray >/dev/null 2>&1 &
 ```
 
-macOS attributes Full Disk Access to whatever launched the tray. A sync or doctor run from the menu uses that grant. Keep the launching shell open, or use the `nohup` command above. Whether the tray and that grant remain after the shell is closed is a manual check.
+macOS attributes Full Disk Access to whatever launched the tray. A sync or doctor run from the menu uses that grant. Keep the launching shell open, or use the `nohup` command above. Checked on the owner's Mac (2026-11-30): with the `nohup` launch, the tray stays in the menu bar after the terminal is closed, and "Sync now" still reads WhatsApp's database.
 
 The tray finds `wame` in this order: `WAME_BIN`, when that file exists; then `wame` in the same directory as `wame-tray`; then the first `wame` on `PATH`.
 
