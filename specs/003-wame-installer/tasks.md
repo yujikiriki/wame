@@ -37,10 +37,10 @@ root. A task may edit only the files it lists.
 
 ## Phase 1: Setup
 
-- [ ] T001 (claude-run) Make the mandatory tools usable in this repository (bead wame-c76): build the
+- [X] T001 (claude-run) Make the mandatory tools usable in this repository (bead wame-c76): build the
   `zg` index, re-index codebase-memory for the `crates/` layout, and correct AGENTS.md (the binary is
   `zg`; context7 is reached with `npx ctx7@latest` inside Cursor). Files: `AGENTS.md`.
-- [ ] T002 [P] Add a shared test helper for reading repository text files in
+- [X] T002 [P] Add a shared test helper for reading repository text files in
   `crates/wame/tests/support/repo_files.rs` and register it in `crates/wame/tests/support/mod.rs`:
   `repo_root()`, `read_repo_file(rel)`, `uses_lines(yaml) -> Vec<(line_no, action, ref)>`,
   `is_pinned_sha(ref)` (40 lowercase hex), `jobs_without_permissions(yaml)` (text-based, top-level `jobs:`
@@ -53,7 +53,7 @@ root. A task may edit only the files it lists.
 
 **Purpose**: FR-010, the code both the installer (US1) and updates (US3) rely on.
 
-- [ ] T003 Canonical executable path, in-app background sync and `--login-item` in `wame install`
+- [X] T003 Canonical executable path, in-app background sync and `--login-item` in `wame install`
   (absorbs T005: same files), per `specs/001-whatsapp-mcp-server/contracts/cli.md` (`install`, already
   updated) and research R1/R3/R4:
   - `current_exe()` returns the canonicalised path; new pure `pub(crate) fn app_bundle_of(exe: &Path) ->
@@ -75,7 +75,7 @@ root. A task may edit only the files it lists.
   with exit 1 and no files written; in-app plist keys and values; new file mode 0600; existing file keeps
   its mode). Files: `crates/wame/src/cli/install.rs`, `crates/wame/src/cli/mod.rs`,
   `crates/wame/tests/cli_install_agent.rs`, `crates/wame/tests/cli_install_login.rs`.
-- [ ] T004 [P] One-shot sync mode in the tray, per contracts/tray-launch-modes.md and research R2: new
+- [X] T004 [P] One-shot sync mode in the tray, per contracts/tray-launch-modes.md and research R2: new
   `crates/wame-tray/src/launch.rs` with `pub enum LaunchMode { Menu, SyncOnce }` and `pub fn
   launch_mode<I: IntoIterator<Item = String>>(args: I) -> LaunchMode` (data-model.md "Tray launch mode"),
   plus `pub fn sync_once(bin: Option<&Path>) -> i32` that runs the existing Sync job through `runner.rs`
@@ -101,8 +101,8 @@ per-person login item, and starts the tray.
 **Independent Test**: `scripts/package.sh` builds `dist/Wame.pkg`; installer scripts pass dry runs; the
 owner installs it (quickstart §6).
 
-- [ ] T005 [US1] Merged into T003 (same files; no separate work). Close together with T003.
-- [ ] T006 [P] [US1] Package description files per contracts/package.md and research R5/R8:
+- [X] T005 [US1] Merged into T003 (same files; no separate work). Close together with T003.
+- [X] T006 [P] [US1] Package description files per contracts/package.md and research R5/R8:
   `packaging/Info.plist.in` (keys in data-model.md "Wame.app", `@VERSION@` placeholder),
   `packaging/component.plist` (`BundleIsRelocatable = false` for `Applications/Wame.app`),
   `packaging/distribution.xml`, `packaging/resources/welcome.html` (the exact notice `wame install`
@@ -116,7 +116,7 @@ owner installs it (quickstart §6).
   `wame install --claude-code --yes`. Files: `packaging/Info.plist.in`,
   `packaging/component.plist`, `packaging/distribution.xml`, `packaging/resources/welcome.html`,
   `packaging/resources/conclusion.html`, `crates/wame/tests/packaging_assets.rs`.
-- [ ] T007 [P] [US1] Installer and uninstall scripts per contracts/package.md "Installer scripts" and
+- [X] T007 [P] [US1] Installer and uninstall scripts per contracts/package.md "Installer scripts" and
   research R9/R10: `packaging/scripts/preinstall`, `packaging/scripts/postinstall`, `packaging/uninstall.sh`
   (POSIX `sh`, executable, test overrides `WAME_PKG_CONSOLE_USER`, `WAME_PKG_UID`, `WAME_PKG_HOME`,
   `WAME_PKG_ROOT`, `WAME_PKG_DRY_RUN`). Tests: new `crates/wame/tests/packaging_scripts.rs`: `sh -n` on all
@@ -130,7 +130,7 @@ owner installs it (quickstart §6).
   into the app (create real symlinks under a temp `WAME_PKG_ROOT`), passes `--purge` through. Files:
   `packaging/scripts/preinstall`, `packaging/scripts/postinstall`, `packaging/uninstall.sh`,
   `crates/wame/tests/packaging_scripts.rs`.
-- [ ] T008 [US1] `scripts/package.sh` per contracts/package.md "`scripts/package.sh`" and research
+- [X] T008 [US1] `scripts/package.sh` per contracts/package.md "`scripts/package.sh`" and research
   R6–R8, with one extra test option `--prebuilt <dir>` (use `<dir>/wame` and `<dir>/wame-tray` instead of
   building; implies no lipo) and one extra override `WAME_PACKAGING_DIR` (default `packaging`), so tests
   run against fixture files instead of T006/T007's real ones. Add `dist/` to `.gitignore`. Tests: new
@@ -158,7 +158,7 @@ owner installs it (quickstart §6).
 
 **Independent Test**: push `v0.1.0`; the release has the three assets; the latest link downloads.
 
-- [ ] T010 [US2] `.github/workflows/release.yml` per contracts/release-pipeline.md "`release.yml`" and
+- [X] T010 [US2] `.github/workflows/release.yml` per contracts/release-pipeline.md "`release.yml`" and
   research R11 (version check, missing-secret refusal, gate, both targets, temporary keychain,
   `scripts/package.sh`, `lipo -archs` check, `SHA256SUMS`, `gh release create` with the three assets,
   keychain cleanup in `if: always()`, optional Developer ID path). Tests: new
@@ -180,7 +180,7 @@ owner installs it (quickstart §6).
 
 **Independent Test**: install twice (automated), then the owner's upgrade (quickstart §8).
 
-- [ ] T012 [US3] Idempotent re-install test in new `crates/wame/tests/cli_install_upgrade.rs`: with a copy
+- [X] T012 [US3] Idempotent re-install test in new `crates/wame/tests/cli_install_upgrade.rs`: with a copy
   of the `wame` test binary inside `<tmp>/Wame.app/Contents/MacOS/`, run `install --yes --launch-agent
   --login-item` twice under the same temp `HOME` with `WAME_TEST=1`: `config.toml` bytes unchanged after
   the second run, both plists byte-identical, Claude Desktop `mcpServers.whatsapp` identical and other keys
@@ -195,7 +195,7 @@ owner installs it (quickstart §6).
 
 **Independent Test**: install under a temp `HOME`, uninstall, check what is gone and kept.
 
-- [ ] T014 [US4] `wame uninstall [--purge] [--yes]` per contracts/cli-install-uninstall.md "`uninstall`"
+- [X] T014 [US4] `wame uninstall [--purge] [--yes]` per contracts/cli-install-uninstall.md "`uninstall`"
   and research R10: new `crates/wame/src/cli/uninstall.rs`; subcommand in `crates/wame/src/cli/mod.rs`;
   reuse the `pub(crate)` helpers from `install.rs` (T003) and make `purge.rs`'s lock acquisition and
   symlink check `pub(crate)` for `--purge`. The contract text is already in
@@ -220,7 +220,7 @@ owner installs it (quickstart §6).
 
 **Independent Test**: `site.rs` passes; the owner checks the published page (quickstart §7.4, §9).
 
-- [ ] T016 [P] [US5] `site/index.html` per contracts/site.md and research R12: Part I "For friends, family
+- [X] T016 [P] [US5] `site/index.html` per contracts/site.md and research R12: Part I "For friends, family
   and fools" / "Para amigos, familia y despistados" and Part II "Technical notes" / "Notas técnicas", every
   block paired by `data-pair`, inline CSS/JS only, inline SVG glyph (the same 36×36 mark as
   `crates/wame-tray/src/icon.rs`), no screenshots, facts taken from README.md and the contracts. Tests: new
@@ -230,7 +230,7 @@ owner installs it (quickstart §6).
   `try`; style and language hooks present: `font-variant: small-caps`, a `max-width` of at most 36rem,
   `prefers-color-scheme: dark`, `@media print`, `navigator.language`, and the `html[data-lang]` hiding
   rule. Files: `site/index.html`, `crates/wame/tests/site.rs`.
-- [ ] T017 [P] [US5] `.github/workflows/pages.yml` per contracts/release-pipeline.md "`pages.yml`". Tests:
+- [X] T017 [P] [US5] `.github/workflows/pages.yml` per contracts/release-pipeline.md "`pages.yml`". Tests:
   new `crates/wame/tests/workflow_pages.rs`: triggers on push to `master` with `paths: site/**` and on
   `workflow_dispatch`; permissions `pages: write`, `id-token: write`; artifact path `site`; every `uses:`
   pinned. Depends on T002. Files: `.github/workflows/pages.yml`, `crates/wame/tests/workflow_pages.rs`.
@@ -244,7 +244,7 @@ owner installs it (quickstart §6).
 
 **Independent Test**: `workflow_ci.rs` passes; a pushed branch shows the result (quickstart §7.1).
 
-- [ ] T019 [P] [US6] `.github/workflows/ci.yml` per contracts/release-pipeline.md "`ci.yml`". Tests: new
+- [X] T019 [P] [US6] `.github/workflows/ci.yml` per contracts/release-pipeline.md "`ci.yml`". Tests: new
   `crates/wame/tests/workflow_ci.rs`: triggers on `push` and `pull_request`; `permissions: contents: read`;
   runs `scripts/gate.sh`; installs `cargo-deny` at a pinned version; builds `-p wame` with `+1.89`; every
   `uses:` pinned. Depends on T002. Files: `.github/workflows/ci.yml`, `crates/wame/tests/workflow_ci.rs`.
@@ -253,14 +253,14 @@ owner installs it (quickstart §6).
 
 ## Phase 9: Polish & Cross-Cutting
 
-- [ ] T020 README per FR-030: new sections "Install with the .pkg" (download link, Open Anyway, Full Disk
+- [X] T020 README per FR-030: new sections "Install with the .pkg" (download link, Open Anyway, Full Disk
   Access for Wame, what gets set up), "Uninstall" (`wame uninstall`, `sudo …/uninstall.sh [--purge]`),
   "Releases" (tagging, secrets, one-time certificate creation per quickstart §5); the menu-bar section
   points to the installed app instead of launching from a terminal (keep the developer build note short).
   Tests: new `crates/wame/tests/docs_readme.rs`: the three headings exist; the latest link is present; the
   phrase "Keep the launching shell open" is gone. Written from the contracts (already final), so it does not wait for the code. Files: `README.md`,
   `crates/wame/tests/docs_readme.rs`.
-- [ ] T021 Run quickstart §1–§4 on the epic branch and fix what fails, within the files of the task that
+- [X] T021 Run quickstart §1–§4 on the epic branch and fix what fails, within the files of the task that
   owns the failing behaviour (report BLOCKED when a fix would cross task files). Depends on every agent task
   (T002–T004, T006–T008, T010, T012, T014, T016, T017, T019, T020). Files: as reported.
 - [ ] T022 (claude-run) Close beads wame-r2j and wame-575 as covered by this feature, and link the epic to
