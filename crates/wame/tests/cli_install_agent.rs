@@ -4,13 +4,14 @@
 //! LaunchAgents directory or invokes the real `launchctl` binary.
 
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command as StdCommand;
 
 use assert_cmd::Command;
 use plist::Value;
 use proptest::prelude::*;
+use serde_json::Value as JsonValue;
 use tempfile::TempDir;
 
 const NOTICE: &str = "Message text that Claude reads through this tool is sent to \
@@ -35,7 +36,30 @@ fn run_install(
     claude_log: &Path,
     invoke_launchctl: bool,
 ) -> Ran {
-    let mut cmd = Command::cargo_bin("wame").expect("wame binary");
+    run_at(
+        &assert_cmd::cargo::cargo_bin("wame"),
+        home,
+        args,
+        stdin,
+        path_dir,
+        launchctl_log,
+        claude_log,
+        invoke_launchctl,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_at(
+    exe: &Path,
+    home: &Path,
+    args: &[&str],
+    stdin: &str,
+    path_dir: &Path,
+    launchctl_log: &Path,
+    claude_log: &Path,
+    invoke_launchctl: bool,
+) -> Ran {
+    let mut cmd = Command::new(exe);
     cmd.arg("install");
     cmd.args(args);
     cmd.env("HOME", home);
@@ -106,6 +130,120 @@ fn sorted_names(dir: &Path) -> Vec<String> {
 
 fn wame_exe() -> PathBuf {
     fs::canonicalize(assert_cmd::cargo::cargo_bin("wame")).expect("canonicalize wame")
+}
+
+fn copy_wame(dest: &Path) {
+    fs::create_dir_all(dest.parent().expect("exe parent")).expect("exe parent");
+    fs::copy(wame_exe(), dest).expect("copy wame");
+    let mut permissions = fs::metadata(dest).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    fs::set_permissions(dest, permissions).expect("chmod wame");
+}
+
+fn utf8_path(path: &Path) -> String {
+    path.to_str().expect("utf-8 path").to_string()
+}
+
+fn plist_dictionary(path: &Path) -> plist::Dictionary {
+    let value = Value::from_file(path).expect("plist");
+    value
+        .into_dictionary()
+        .unwrap_or_else(|| panic!("plist root is not a dictionary"))
+}
+
+fn string_array(value: Option<&Value>) -> Vec<String> {
+    let Some(items) = value.and_then(Value::as_array) else {
+        panic!("expected a string array, got {value:?}");
+    };
+    items
+        .iter()
+        .map(|item| {
+            item.as_string()
+                .unwrap_or_else(|| panic!("expected a string, got {item:?}"))
+                .to_string()
+        })
+        .collect()
+}
+
+fn whatsapp_command(home: &Path) -> String {
+    let path = home
+        .join("Library")
+        .join("Application Support")
+        .join("Claude")
+        .join("claude_desktop_config.json");
+    let text = fs::read_to_string(&path).expect("desktop config");
+    let value: JsonValue = serde_json::from_str(&text).expect("desktop json");
+    value
+        .get("mcpServers")
+        .and_then(|servers| servers.get("whatsapp"))
+        .and_then(|entry| entry.get("command"))
+        .and_then(|command| command.as_str())
+        .expect("whatsapp command")
+        .to_string()
+}
+
+fn assert_plain_sync_plist(path: &Path, exe: &Path) {
+    let dict = plist_dictionary(path);
+    let mut keys: Vec<&str> = dict.keys().map(String::as_str).collect();
+    keys.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+    assert_eq!(keys, ["Label", "ProgramArguments", "StartInterval"]);
+    assert_eq!(dict.get("Label").and_then(Value::as_string), Some(LABEL));
+    assert_eq!(
+        string_array(dict.get("ProgramArguments")),
+        [utf8_path(exe), "sync".to_string()]
+    );
+    let interval = dict.get("StartInterval").expect("StartInterval");
+    assert_eq!(interval.as_signed_integer(), Some(900));
+}
+
+fn assert_open_sync_plist(path: &Path, app: &Path) {
+    let dict = plist_dictionary(path);
+    let mut keys: Vec<&str> = dict.keys().map(String::as_str).collect();
+    keys.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+    assert_eq!(keys, ["Label", "ProgramArguments", "StartInterval"]);
+    assert_eq!(dict.get("Label").and_then(Value::as_string), Some(LABEL));
+    assert_eq!(
+        string_array(dict.get("ProgramArguments")),
+        [
+            "/usr/bin/open".to_string(),
+            "-n".to_string(),
+            "-g".to_string(),
+            utf8_path(app),
+            "--args".to_string(),
+            "--sync-once".to_string(),
+        ]
+    );
+    let interval = dict.get("StartInterval").expect("StartInterval");
+    assert_eq!(interval.as_signed_integer(), Some(900));
+}
+
+fn install_copied(relative: &str) -> (TempDir, TempDir, PathBuf) {
+    let root = TempDir::new().expect("exe root");
+    let placed = root.path().join(relative);
+    copy_wame(&placed);
+    let canonical = fs::canonicalize(&placed).expect("canonicalize exe");
+    let home = TempDir::new().expect("temp home");
+    let (bin, launchctl_log, claude_log) = prepare(home.path());
+    write_fake_launchctl(&bin, 9, 9);
+    write_fake_claude(&bin);
+    let ran = run_at(
+        &placed,
+        home.path(),
+        &["--yes", "--launch-agent", "--claude-desktop"],
+        "",
+        &bin,
+        &launchctl_log,
+        &claude_log,
+        false,
+    );
+    assert_eq!(ran.code, 0, "stdout {}\nstderr {}", ran.stdout, ran.stderr);
+    assert!(ran.stderr.is_empty(), "{}", ran.stderr);
+    assert_eq!(whatsapp_command(home.path()), utf8_path(&canonical));
+    assert!(
+        !launchctl_log.exists(),
+        "launchctl was invoked under WAME_TEST"
+    );
+    (root, home, canonical)
 }
 
 fn current_uid() -> u32 {
@@ -494,6 +632,118 @@ fn install_without_launch_agent_does_not_write_a_plist() {
     assert_eq!(ran.code, 0, "stdout {}\nstderr {}", ran.stdout, ran.stderr);
     assert!(!home.path().join("Library/LaunchAgents").exists());
     assert!(!launchctl_log.exists());
+}
+
+#[test]
+fn dev_build_program_arguments_are_canonical_exe_and_sync() {
+    let home = TempDir::new().expect("temp home");
+    let (bin, launchctl_log, claude_log) = prepare(home.path());
+    write_fake_launchctl(&bin, 9, 9);
+    write_fake_claude(&bin);
+    let exe = wame_exe();
+
+    let ran = run_at(
+        &exe,
+        home.path(),
+        &["--yes", "--launch-agent", "--claude-desktop"],
+        "",
+        &bin,
+        &launchctl_log,
+        &claude_log,
+        false,
+    );
+
+    assert_eq!(ran.code, 0, "stdout {}\nstderr {}", ran.stdout, ran.stderr);
+    assert_plain_sync_plist(&launch_agent_path(home.path()), &exe);
+    assert_eq!(whatsapp_command(home.path()), utf8_path(&exe));
+}
+
+#[test]
+fn app_bundle_program_arguments_open_the_app_for_sync_once() {
+    let (root, home, canonical) = install_copied("Wame.app/Contents/MacOS/wame");
+    let app = canonical
+        .parent()
+        .expect("MacOS")
+        .parent()
+        .expect("Contents")
+        .parent()
+        .expect("app")
+        .to_path_buf();
+    assert_eq!(
+        app.file_name().and_then(|name| name.to_str()),
+        Some("Wame.app")
+    );
+    assert_open_sync_plist(&launch_agent_path(home.path()), &app);
+    drop(root);
+}
+
+#[test]
+fn symlink_install_writes_the_canonical_executable_path() {
+    let home = TempDir::new().expect("temp home");
+    let (bin, launchctl_log, claude_log) = prepare(home.path());
+    write_fake_launchctl(&bin, 0, 0);
+    write_fake_claude(&bin);
+    let canonical = wame_exe();
+    let canonical_text = utf8_path(&canonical);
+    let link = home.path().join("link-wame");
+    symlink(&canonical, &link).expect("symlink");
+    assert_ne!(utf8_path(&link), canonical_text);
+
+    let ran = run_at(
+        &link,
+        home.path(),
+        &[
+            "--yes",
+            "--launch-agent",
+            "--claude-desktop",
+            "--claude-code",
+        ],
+        "",
+        &bin,
+        &launchctl_log,
+        &claude_log,
+        false,
+    );
+
+    assert_eq!(ran.code, 0, "stdout {}\nstderr {}", ran.stdout, ran.stderr);
+    assert!(ran.stderr.is_empty(), "{}", ran.stderr);
+    assert_plain_sync_plist(&launch_agent_path(home.path()), &canonical);
+    assert_eq!(whatsapp_command(home.path()), canonical_text);
+    let logged = fs::read_to_string(&claude_log).expect("claude log");
+    let lines: Vec<&str> = logged.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "mcp",
+            "add",
+            "whatsapp",
+            "--",
+            canonical_text.as_str(),
+            "serve",
+        ]
+    );
+}
+
+#[test]
+fn app_bundle_of_rejects_a_path_with_no_app() {
+    for relative in ["opt/wame", "Tool.app.bak/Contents/MacOS/wame"] {
+        let (root, home, canonical) = install_copied(relative);
+        assert_plain_sync_plist(&launch_agent_path(home.path()), &canonical);
+        drop(root);
+    }
+}
+
+#[test]
+fn app_bundle_of_rejects_an_app_not_followed_by_contents_macos() {
+    for relative in [
+        "Wame.app/wame",
+        "Wame.app/Contents/wame",
+        "Wame.app/MacOS/wame",
+    ] {
+        let (root, home, canonical) = install_copied(relative);
+        assert_plain_sync_plist(&launch_agent_path(home.path()), &canonical);
+        drop(root);
+    }
 }
 
 fn stdout_line(stdout: &str, needle: &str) -> usize {

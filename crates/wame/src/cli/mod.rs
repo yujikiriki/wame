@@ -38,7 +38,7 @@ pub enum Command {
     },
     /// Serve the index to Claude over MCP on stdio.
     Serve,
-    /// Install the server into Claude Desktop, Claude Code, or a launch agent.
+    /// Install the server into Claude Desktop, Claude Code, a launch agent, or login items.
     Install {
         /// Install into Claude Desktop.
         #[arg(long)]
@@ -49,6 +49,9 @@ pub enum Command {
         /// Write and load a launch agent that runs sync.
         #[arg(long)]
         launch_agent: bool,
+        /// Open Wame at login.
+        #[arg(long)]
+        login_item: bool,
         /// Skip the confirmation prompt.
         #[arg(long)]
         yes: bool,
@@ -109,11 +112,13 @@ pub fn run(cli: Cli) -> Result<()> {
             claude_desktop,
             claude_code,
             launch_agent,
+            login_item,
             yes,
         } => install::run(install::Args {
             claude_desktop,
             claude_code,
             launch_agent,
+            login_item,
             yes,
         }),
         Command::Chats { query, json } => query::run(query::Args::Chats { query, json }),

@@ -1,6 +1,6 @@
-//! Register the stdio server with Claude Desktop, Claude Code, and a launch agent.
+//! Register the stdio server with Claude Desktop, Claude Code, a launch agent, and a login item.
 //!
-//! `WAME_TEST`, when set, skips `launchctl bootstrap`.
+//! `WAME_TEST`, when set, skips `launchctl`.
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, BufRead, Write};
@@ -19,6 +19,7 @@ pub struct Args {
     pub claude_desktop: bool,
     pub claude_code: bool,
     pub launch_agent: bool,
+    pub login_item: bool,
     pub yes: bool,
 }
 
@@ -30,6 +31,8 @@ const PROMPT: &str = "Continue? [y/N]";
 const RESTART: &str = "Claude must be restarted.";
 
 const LAUNCH_AGENT_LABEL: &str = "dev.wame.sync";
+
+const LOGIN_ITEM_LABEL: &str = "dev.wame.tray";
 
 const LAUNCH_AGENT_INTERVAL: i64 = 900;
 
@@ -86,6 +89,12 @@ fn execute(
     mut stdin: impl BufRead,
     stdout: &mut impl Write,
 ) -> anyhow::Result<()> {
+    let exe = current_exe()?;
+    let app = app_bundle_of(Path::new(&exe));
+    if args.login_item && app.is_none() {
+        anyhow::bail!("--login-item needs wame to run from inside Wame.app");
+    }
+
     say(stdout, NOTICE)?;
     if !args.yes {
         say(stdout, PROMPT)?;
@@ -96,7 +105,6 @@ fn execute(
         }
     }
 
-    let exe = current_exe()?;
     say(stdout, &write_default_config(home)?)?;
     let desktop = args.claude_desktop || !args.claude_code;
     let code = args.claude_code || !args.claude_desktop;
@@ -110,6 +118,10 @@ fn execute(
     if args.launch_agent {
         install_launch_agent(home, &exe, load_launch_agent, stdout)?;
     }
+    if args.login_item {
+        let app = app.expect("login item was refused when wame is outside an app");
+        install_login_item(home, &app, load_launch_agent, stdout)?;
+    }
     say(stdout, RESTART)?;
     Ok(())
 }
@@ -120,13 +132,31 @@ fn say(stdout: &mut impl Write, line: &str) -> io::Result<()> {
 }
 
 fn current_exe() -> anyhow::Result<String> {
-    let path = std::env::current_exe()?;
+    let path = fs::canonicalize(std::env::current_exe()?)?;
     if !path.is_absolute() {
         anyhow::bail!("wame path is not absolute");
     }
     path.to_str()
         .map(str::to_string)
         .ok_or_else(|| anyhow::anyhow!("wame path is not UTF-8"))
+}
+
+pub(crate) fn app_bundle_of(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    if macos.file_name()?.as_encoded_bytes() != b"MacOS" {
+        return None;
+    }
+    let contents = macos.parent()?;
+    if contents.file_name()?.as_encoded_bytes() != b"Contents" {
+        return None;
+    }
+    let bundle = contents.parent()?;
+    let name = bundle.file_name()?.as_encoded_bytes();
+    if name.ends_with(b".app") && name.len() > b".app".len() {
+        Some(bundle.to_path_buf())
+    } else {
+        None
+    }
 }
 
 fn write_default_config(home: &Path) -> anyhow::Result<String> {
@@ -153,7 +183,7 @@ fn write_default_config(home: &Path) -> anyhow::Result<String> {
     Ok(format!("Wrote default config {}", path.display()))
 }
 
-fn desktop_path(home: &Path) -> PathBuf {
+pub(crate) fn desktop_path(home: &Path) -> PathBuf {
     home.join("Library")
         .join("Application Support")
         .join("Claude")
@@ -195,7 +225,7 @@ fn install_desktop(home: &Path, exe: &str) -> anyhow::Result<String> {
     }
 }
 
-fn unique_backup_path(path: &Path, stamp: u64) -> io::Result<PathBuf> {
+pub(crate) fn unique_backup_path(path: &Path, stamp: u64) -> io::Result<PathBuf> {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -220,7 +250,7 @@ fn occupied(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-fn follow_config_file(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn follow_config_file(path: &Path) -> io::Result<PathBuf> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() => fs::canonicalize(path),
         Ok(_) => Ok(path.to_path_buf()),
@@ -229,7 +259,7 @@ fn follow_config_file(path: &Path) -> io::Result<PathBuf> {
     }
 }
 
-fn atomic_write(path: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
     let dest = follow_config_file(path)?;
     let parent = dest
         .parent()
@@ -267,7 +297,7 @@ fn write_tmp(tmp: &Path, bytes: &[u8], mode: Option<u32>) -> io::Result<()> {
     Ok(())
 }
 
-fn unix_secs() -> anyhow::Result<u64> {
+pub(crate) fn unix_secs() -> anyhow::Result<u64> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs())
@@ -323,7 +353,7 @@ fn install_claude_code(exe: &str, stdout: &mut impl Write) -> anyhow::Result<Str
     Ok("Claude Code is not on PATH; printed the registration command.".to_string())
 }
 
-fn find_on_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_on_path(name: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
         if dir.as_os_str().is_empty() {
@@ -344,7 +374,7 @@ fn is_executable_file(path: &Path) -> bool {
     metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
 }
 
-fn launch_agent_path(home: &Path) -> PathBuf {
+pub(crate) fn launch_agent_path(home: &Path) -> PathBuf {
     home.join("Library")
         .join("LaunchAgents")
         .join("dev.wame.sync.plist")
@@ -368,7 +398,7 @@ fn install_launch_agent(
     atomic_write(&path, &launch_agent_bytes(exe)?, Some(mode))?;
     say(stdout, &format!("Wrote launch agent {}", path.display()))?;
     if load {
-        load_launch_agent(&path)?;
+        load_launch_agent(&path, LAUNCH_AGENT_LABEL)?;
         say(
             stdout,
             &format!(
@@ -387,6 +417,22 @@ fn install_launch_agent(
 }
 
 fn launch_agent_bytes(exe: &str) -> anyhow::Result<Vec<u8>> {
+    let arguments = match app_bundle_of(Path::new(exe)) {
+        Some(app) => {
+            let app = app
+                .to_str()
+                .ok_or_else(|| anyhow::anyhow!("app path is not UTF-8"))?;
+            vec![
+                "/usr/bin/open".to_string(),
+                "-n".to_string(),
+                "-g".to_string(),
+                app.to_string(),
+                "--args".to_string(),
+                "--sync-once".to_string(),
+            ]
+        }
+        None => vec![exe.to_string(), "sync".to_string()],
+    };
     let mut root = plist::Dictionary::new();
     root.insert(
         "Label".to_string(),
@@ -394,10 +440,7 @@ fn launch_agent_bytes(exe: &str) -> anyhow::Result<Vec<u8>> {
     );
     root.insert(
         "ProgramArguments".to_string(),
-        plist::Value::Array(vec![
-            plist::Value::String(exe.to_string()),
-            plist::Value::String("sync".to_string()),
-        ]),
+        plist::Value::Array(arguments.into_iter().map(plist::Value::String).collect()),
     );
     root.insert(
         "StartInterval".to_string(),
@@ -410,11 +453,11 @@ fn launch_agent_bytes(exe: &str) -> anyhow::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn load_launch_agent(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn load_launch_agent(path: &Path, label: &str) -> anyhow::Result<()> {
     let uid = current_uid();
     let _ = Command::new("launchctl")
         .arg("bootout")
-        .arg(format!("gui/{uid}/{LAUNCH_AGENT_LABEL}"))
+        .arg(format!("gui/{uid}/{label}"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
@@ -432,9 +475,77 @@ fn load_launch_agent(path: &Path) -> anyhow::Result<()> {
     }
 }
 
-fn current_uid() -> u32 {
+pub(crate) fn current_uid() -> u32 {
     unsafe extern "C" {
         safe fn getuid() -> u32;
     }
     getuid()
+}
+
+fn login_item_path(home: &Path) -> PathBuf {
+    home.join("Library")
+        .join("LaunchAgents")
+        .join("dev.wame.tray.plist")
+}
+
+fn install_login_item(
+    home: &Path,
+    app: &Path,
+    load: bool,
+    stdout: &mut impl Write,
+) -> anyhow::Result<()> {
+    let path = login_item_path(home);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mode = match fs::metadata(&path) {
+        Ok(metadata) => metadata.permissions().mode() & 0o777,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => NEW_PLIST_MODE,
+        Err(err) => return Err(err.into()),
+    };
+    let app = app
+        .to_str()
+        .ok_or_else(|| anyhow::anyhow!("app path is not UTF-8"))?;
+    atomic_write(&path, &login_item_bytes(app)?, Some(mode))?;
+    say(stdout, &format!("Login item: {}", path.display()))?;
+    if load {
+        load_launch_agent(&path, LOGIN_ITEM_LABEL)?;
+    } else {
+        say(
+            stdout,
+            "Skipped launchctl (WAME_TEST is set); the agent is not loaded.",
+        )?;
+    }
+    Ok(())
+}
+
+fn login_item_bytes(app: &str) -> anyhow::Result<Vec<u8>> {
+    let mut root = plist::Dictionary::new();
+    root.insert(
+        "Label".to_string(),
+        plist::Value::String(LOGIN_ITEM_LABEL.to_string()),
+    );
+    root.insert(
+        "ProgramArguments".to_string(),
+        plist::Value::Array(vec![
+            plist::Value::String("/usr/bin/open".to_string()),
+            plist::Value::String("-n".to_string()),
+            plist::Value::String("-g".to_string()),
+            plist::Value::String(app.to_string()),
+        ]),
+    );
+    root.insert("RunAtLoad".to_string(), plist::Value::Boolean(true));
+    root.insert(
+        "LimitLoadToSessionType".to_string(),
+        plist::Value::String("Aqua".to_string()),
+    );
+    root.insert(
+        "AssociatedBundleIdentifiers".to_string(),
+        plist::Value::Array(vec![plist::Value::String(LOGIN_ITEM_LABEL.to_string())]),
+    );
+    let mut bytes = Vec::new();
+    plist::Value::Dictionary(root)
+        .to_writer_xml(&mut bytes)
+        .map_err(|err| anyhow::anyhow!("could not encode the login item plist: {err}"))?;
+    Ok(bytes)
 }
