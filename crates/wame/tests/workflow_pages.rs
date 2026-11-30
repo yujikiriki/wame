@@ -1,20 +1,15 @@
 //! Contract checks for `.github/workflows/pages.yml`.
 //!
-//! The oracle is the release-pipeline contract: trigger, permissions, artifact
-//! path, and pinned actions are read off the workflow text. Expected values are
-//! not taken from the workflow's own comments or from a second copy of the file.
+//! Expected phrases come from `specs/003-wame-installer/contracts/release-pipeline.md`
+//! (`pages.yml`). `uses:` pins and whether each job has `permissions:` go through
+//! `support::repo_files`. Branch lists, permission grants, and step inputs are
+//! read off the file lines. Expected values are the contract's, not a second
+//! copy of the workflow.
 
-// `support` also exports the chat fixture, which this binary does not call.
 #[allow(dead_code)]
 mod support;
 
-use std::ffi::OsString;
-use std::sync::{Mutex, MutexGuard};
-
-use support::repo_files::{
-    is_pinned_sha, jobs_without_permissions, read_repo_file, repo_root, uses_lines,
-};
-use tempfile::TempDir;
+use support::repo_files::{is_pinned_sha, jobs_without_permissions, read_repo_file, uses_lines};
 
 const WORKFLOW_PATH: &str = ".github/workflows/pages.yml";
 
@@ -25,291 +20,441 @@ const PINNED_ACTIONS: [&str; 4] = [
     "actions/deploy-pages",
 ];
 
-static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-struct TestEnv {
-    _guard: MutexGuard<'static, ()>,
-    previous_home: Option<OsString>,
-    previous_test: Option<OsString>,
-    _home: TempDir,
+fn workflow() -> String {
+    read_repo_file(WORKFLOW_PATH)
 }
 
-struct Item {
-    line: usize,
-    indent: usize,
-    key: String,
-    value: String,
+#[test]
+fn pages_workflow_triggers_on_master_site_pushes_and_dispatch() {
+    let on = top_level_section(&workflow(), "on");
+    let push =
+        block_from_key(&on, "push").unwrap_or_else(|| panic!("push trigger is missing\n{on}"));
+    let branches =
+        list_under(&push, "branches").unwrap_or_else(|| panic!("push.branches is missing\n{push}"));
+    assert_eq!(
+        branches,
+        vec!["master".to_string()],
+        "push branches\n{push}"
+    );
+    let paths =
+        list_under(&push, "paths").unwrap_or_else(|| panic!("push.paths is missing\n{push}"));
+    assert_eq!(paths, vec!["site/**".to_string()], "push paths\n{push}");
+    assert!(
+        on.lines()
+            .any(|line| line.trim().starts_with("workflow_dispatch:")),
+        "workflow_dispatch trigger is missing\n{on}"
+    );
 }
 
-fn isolate_process_env() -> TestEnv {
-    let home = TempDir::new().expect("temp home");
-    let guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
-    let previous_home = std::env::var_os("HOME");
-    let previous_test = std::env::var_os("WAME_TEST");
-    // SAFETY: ENV_LOCK is held until TestEnv drops, and drop restores both
-    // variables before that guard is released. Tests in this binary are the
-    // only code that takes the lock.
-    unsafe {
-        std::env::set_var("HOME", home.path());
-        std::env::set_var("WAME_TEST", "1");
-    }
-    TestEnv {
-        _guard: guard,
-        previous_home,
-        previous_test,
-        _home: home,
-    }
+#[test]
+fn pages_workflow_permissions_are_pages_and_id_token_write() {
+    let text = workflow();
+    assert_eq!(
+        jobs_without_permissions(&text),
+        Vec::<String>::new(),
+        "every job must declare permissions"
+    );
+    let mut pairs = permission_entries(&top_level_section(&text, "permissions"));
+    pairs.sort();
+    assert_eq!(
+        pairs,
+        vec![
+            ("contents".to_string(), "read".to_string()),
+            ("id-token".to_string(), "write".to_string()),
+            ("pages".to_string(), "write".to_string()),
+        ]
+    );
+    assert_eq!(
+        concurrency_group(&top_level_section(&text, "concurrency")),
+        "pages"
+    );
 }
 
-impl Drop for TestEnv {
-    fn drop(&mut self) {
-        // SAFETY: `_guard` is still held; fields drop only after this impl returns.
-        unsafe {
-            restore_var("HOME", self.previous_home.take());
-            restore_var("WAME_TEST", self.previous_test.take());
+#[test]
+fn pages_workflow_uploads_the_site_directory() {
+    let step = step_with(
+        &workflow_steps(&workflow()),
+        "actions/upload-pages-artifact",
+    );
+    assert_eq!(
+        mapping_value(&step, "path").as_deref(),
+        Some("site"),
+        "artifact path\n{step}"
+    );
+}
+
+#[test]
+fn pages_workflow_pins_every_action_to_a_commit() {
+    let text = workflow();
+    let found = uses_lines(&text);
+    let mut actions = Vec::new();
+    for (line_no, action, git_ref) in &found {
+        let source = text
+            .lines()
+            .nth(line_no - 1)
+            .unwrap_or_else(|| panic!("uses line {line_no} is out of range"));
+        if git_ref.is_empty() {
+            actions.push(action.clone());
+            continue;
         }
+        assert!(
+            is_pinned_sha(git_ref),
+            "line {line_no}: {action}@{git_ref} is not a 40-hex commit"
+        );
+        assert!(
+            version_comment(source),
+            "line {line_no}: pinned action needs a `# vX.Y.Z` comment"
+        );
+        actions.push(action.clone());
     }
+    assert_eq!(actions, PINNED_ACTIONS);
 }
 
-/// Restores one environment variable.
-///
-/// # Safety
-///
-/// The caller must hold `ENV_LOCK` so no other test in this process reads or
-/// writes the same variable while it is being replaced.
-unsafe fn restore_var(name: &str, previous: Option<OsString>) {
-    match previous {
-        Some(value) => {
-            // SAFETY: caller holds `ENV_LOCK` for this variable.
-            unsafe { std::env::set_var(name, value) }
-        }
-        None => {
-            // SAFETY: caller holds `ENV_LOCK` for this variable.
-            unsafe { std::env::remove_var(name) }
-        }
+#[test]
+fn pages_workflow_deploys_from_macos_14_github_pages_environment() {
+    let text = workflow();
+    let jobs = child_blocks(&top_level_section(&text, "jobs"));
+    assert!(!jobs.is_empty(), "pages workflow needs a deploy job");
+    for job in &jobs {
+        assert_eq!(
+            direct_child_value(job, "runs-on").as_deref(),
+            Some("macos-14"),
+            "runs-on\n{job}"
+        );
     }
+    let steps = workflow_steps(&text);
+    let checkout = step_with(&steps, "actions/checkout@");
+    assert_eq!(
+        mapping_value(&checkout, "persist-credentials").as_deref(),
+        Some("false"),
+        "checkout must not persist credentials\n{checkout}"
+    );
+    assert!(
+        steps
+            .iter()
+            .any(|step| step.contains("actions/deploy-pages")),
+        "deploy-pages step is missing"
+    );
+    let deploy = jobs
+        .iter()
+        .find(|job| job.contains("actions/deploy-pages"))
+        .unwrap_or_else(|| panic!("deploy-pages is not inside a job"));
+    assert_eq!(
+        environment_name(deploy),
+        "github-pages",
+        "environment\n{deploy}"
+    );
 }
 
-fn load_workflow() -> (TestEnv, String) {
-    let env = isolate_process_env();
-    let path = repo_root().join(WORKFLOW_PATH);
-    assert!(path.is_file(), "missing pages workflow at {WORKFLOW_PATH}");
-    (env, read_repo_file(WORKFLOW_PATH))
+fn top_level_section(yaml: &str, key: &str) -> String {
+    let header = format!("{key}:");
+    let lines: Vec<&str> = yaml.lines().collect();
+    let start = lines
+        .iter()
+        .position(|line| *line == header || line.starts_with(&format!("{header} ")))
+        .unwrap_or_else(|| panic!("missing top-level {key}"));
+    let mut end = lines.len();
+    for (offset, line) in lines[start + 1..].iter().enumerate() {
+        if line.is_empty() || line.starts_with('#') || line.starts_with([' ', '\t']) {
+            continue;
+        }
+        end = start + 1 + offset;
+        break;
+    }
+    lines[start..end].join("\n")
 }
 
-fn parse(yaml: &str) -> Vec<Item> {
+fn block_from_key(section: &str, key: &str) -> Option<String> {
+    let lines: Vec<&str> = section.lines().collect();
+    let exact = format!("{key}:");
+    let inline = format!("{key}: ");
+    let index = lines.iter().position(|line| {
+        let trimmed = line.trim();
+        trimmed == exact || trimmed.starts_with(&inline)
+    })?;
+    let indent = leading_indent(lines[index]);
+    let mut kept = vec![lines[index]];
+    for line in &lines[index + 1..] {
+        if line.trim().is_empty() || line.trim().starts_with('#') {
+            kept.push(line);
+            continue;
+        }
+        if leading_indent(line) <= indent {
+            break;
+        }
+        kept.push(line);
+    }
+    Some(kept.join("\n"))
+}
+
+fn list_under(section: &str, key: &str) -> Option<Vec<String>> {
+    let block = block_from_key(section, key)?;
+    let mut lines = block.lines();
+    let header = lines.next()?;
+    let inline = header
+        .trim()
+        .strip_prefix(&format!("{key}:"))
+        .unwrap_or("")
+        .trim();
+    if let Some(items) = bracket_items(inline) {
+        return Some(items);
+    }
+    if !inline.is_empty() {
+        return Some(vec![unquote(strip_comment(inline)).to_string()]);
+    }
     let mut items = Vec::new();
-    for (index, line) in yaml.lines().enumerate() {
-        let Some((indent, content)) = meaningful(line) else {
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some(item) = trimmed.strip_prefix("- ") else {
             continue;
         };
-        let (body, is_sequence) = sequence_body(content);
-        if let Some((key, raw_value)) = split_key(body) {
-            items.push(Item {
-                line: index + 1,
-                indent,
-                key: key.to_string(),
-                value: unquote(strip_inline_comment(raw_value).trim()).to_string(),
-            });
-        } else if is_sequence {
-            items.push(Item {
-                line: index + 1,
-                indent,
-                key: String::new(),
-                value: unquote(strip_inline_comment(body).trim()).to_string(),
-            });
-        }
+        items.push(unquote(strip_comment(item).trim()).to_string());
     }
-    items
+    Some(items)
 }
 
-fn meaningful(line: &str) -> Option<(usize, &str)> {
-    let line = line.trim_end_matches('\r');
-    let indent = line
-        .bytes()
-        .take_while(|byte| *byte == b' ' || *byte == b'\t')
-        .count();
-    let content = line[indent..].trim_end();
-    if content.is_empty() || content.starts_with('#') {
-        None
-    } else {
-        Some((indent, content))
-    }
-}
-
-fn sequence_body(content: &str) -> (&str, bool) {
-    match content.strip_prefix("- ") {
-        Some(rest) => (rest.trim_start(), true),
-        None if content == "-" => ("", true),
-        None => (content, false),
-    }
-}
-
-fn split_key(content: &str) -> Option<(&str, &str)> {
-    let bytes = content.as_bytes();
-    let mut quote = None;
-    for (index, byte) in bytes.iter().copied().enumerate() {
-        match quote {
-            Some(open) if byte == open => quote = None,
-            Some(_) => {}
-            None if byte == b'\'' || byte == b'"' => quote = Some(byte),
-            None if byte == b':' => {
-                let key = content[..index].trim();
-                if key.is_empty() || key.bytes().any(|byte| byte.is_ascii_whitespace()) {
-                    return None;
-                }
-                return Some((key, content[index + 1..].trim_start()));
-            }
-            None => {}
-        }
-    }
-    None
-}
-
-fn strip_inline_comment(value: &str) -> &str {
-    let bytes = value.as_bytes();
-    let mut quote = None;
-    for (index, byte) in bytes.iter().copied().enumerate() {
-        match quote {
-            Some(open) if byte == open => quote = None,
-            Some(_) => {}
-            None if byte == b'\'' || byte == b'"' => quote = Some(byte),
-            None if byte == b'#' && (index == 0 || bytes[index - 1].is_ascii_whitespace()) => {
-                return value[..index].trim_end();
-            }
-            None => {}
-        }
-    }
-    value.trim_end()
-}
-
-fn unquote(value: &str) -> &str {
-    let bytes = value.as_bytes();
-    if bytes.len() >= 2 {
-        let first = bytes[0];
-        let last = bytes[bytes.len() - 1];
-        if (first == b'"' && last == b'"') || (first == b'\'' && last == b'\'') {
-            return &value[1..bytes.len() - 1];
-        }
-    }
-    value
-}
-
-fn child_end(items: &[Item], parent: usize) -> usize {
-    let indent = items[parent].indent;
-    let mut end = parent + 1;
-    while end < items.len() && items[end].indent > indent {
-        end += 1;
-    }
-    end
-}
-
-fn direct_indices(items: &[Item], parent: usize) -> Vec<usize> {
-    let start = parent + 1;
-    let end = child_end(items, parent);
-    if start >= end {
-        return Vec::new();
-    }
-    let Some(min_indent) = items[start..end].iter().map(|item| item.indent).min() else {
-        return Vec::new();
-    };
-    (start..end)
-        .filter(|index| items[*index].indent == min_indent)
-        .collect()
-}
-
-fn find_top(items: &[Item], key: &str) -> Option<usize> {
-    items
-        .iter()
-        .position(|item| item.indent == 0 && item.key == key)
-}
-
-fn find_direct(items: &[Item], parent: usize, key: &str) -> Option<usize> {
-    direct_indices(items, parent)
-        .into_iter()
-        .find(|index| items[*index].key == key)
-}
-
-fn string_list(items: &[Item], index: usize) -> Vec<String> {
-    let value = items[index].value.trim();
-    if let Some(flow) = flow_sequence(value) {
-        return flow;
-    }
-    direct_indices(items, index)
-        .into_iter()
-        .filter(|child| items[*child].key.is_empty())
-        .map(|child| items[child].value.clone())
-        .collect()
-}
-
-fn flow_sequence(value: &str) -> Option<Vec<String>> {
+fn bracket_items(value: &str) -> Option<Vec<String>> {
     let value = value.trim();
-    if !value.starts_with('[') || !value.ends_with(']') {
-        return None;
-    }
-    let inner = &value[1..value.len() - 1];
+    let inner = value.strip_prefix('[')?.strip_suffix(']')?;
     if inner.trim().is_empty() {
         return Some(Vec::new());
     }
     Some(
         inner
             .split(',')
-            .map(|part| unquote(part.trim()).to_string())
+            .map(|part| unquote(strip_comment(part).trim()).to_string())
+            .filter(|part| !part.is_empty())
             .collect(),
     )
 }
 
-fn scalar_or_child(items: &[Item], index: usize, child_key: &str) -> String {
-    let value = items[index].value.trim();
-    if !value.is_empty() {
-        return unquote(value).to_string();
-    }
-    find_direct(items, index, child_key)
-        .map(|child| unquote(items[child].value.trim()).to_string())
-        .unwrap_or_default()
-}
-
-fn jobs(items: &[Item]) -> Vec<usize> {
-    let Some(jobs_index) = find_top(items, "jobs") else {
-        return Vec::new();
-    };
-    direct_indices(items, jobs_index)
-        .into_iter()
-        .filter(|index| !items[*index].key.is_empty())
+fn permission_entries(section: &str) -> Vec<(String, String)> {
+    section
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('#') {
+                return None;
+            }
+            let (key, value) = trimmed.split_once(':')?;
+            Some((
+                key.to_string(),
+                unquote(strip_comment(value).trim()).to_string(),
+            ))
+        })
         .collect()
 }
 
-fn steps_of(items: &[Item], job: usize) -> Vec<usize> {
-    let Some(steps) = find_direct(items, job, "steps") else {
+fn concurrency_group(section: &str) -> String {
+    let mut lines = section.lines();
+    let header = lines.next().unwrap_or("");
+    let inline = header
+        .trim()
+        .strip_prefix("concurrency:")
+        .unwrap_or("")
+        .trim();
+    if !inline.is_empty() {
+        return unquote(strip_comment(inline)).to_string();
+    }
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("group:") {
+            return unquote(strip_comment(rest).trim()).to_string();
+        }
+    }
+    String::new()
+}
+
+fn child_blocks(section: &str) -> Vec<String> {
+    let lines: Vec<&str> = section.lines().collect();
+    if lines.is_empty() {
+        return Vec::new();
+    }
+    let mut child_indent = None;
+    let mut start = 1;
+    for (offset, line) in lines.iter().enumerate().skip(1) {
+        if line.trim().is_empty() || line.trim().starts_with('#') {
+            continue;
+        }
+        child_indent = Some(leading_indent(line));
+        start = offset;
+        break;
+    }
+    let Some(child_indent) = child_indent else {
         return Vec::new();
     };
-    direct_indices(items, steps)
-}
-
-fn uses_value(items: &[Item], step: usize) -> Option<&str> {
-    if items[step].key == "uses" {
-        return Some(items[step].value.as_str());
+    let mut blocks = Vec::new();
+    let mut current: Option<Vec<&str>> = None;
+    for line in &lines[start..] {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            if let Some(buf) = current.as_mut() {
+                buf.push(*line);
+            }
+            continue;
+        }
+        let indent = leading_indent(line);
+        if indent < child_indent {
+            break;
+        }
+        if indent == child_indent {
+            if let Some(buf) = current.take() {
+                blocks.push(buf.join("\n"));
+            }
+            current = Some(vec![*line]);
+            continue;
+        }
+        if let Some(buf) = current.as_mut() {
+            buf.push(*line);
+        }
     }
-    find_direct(items, step, "uses").map(|index| items[index].value.as_str())
+    if let Some(buf) = current {
+        blocks.push(buf.join("\n"));
+    }
+    blocks
 }
 
-fn action_name(uses_value: &str) -> &str {
-    uses_value
-        .split_once('@')
-        .map_or(uses_value, |(name, _)| name)
+fn direct_child_indent(block: &str) -> Option<usize> {
+    let mut lines = block.lines();
+    let parent = leading_indent(lines.next()?);
+    for line in lines {
+        if line.trim().is_empty() || line.trim().starts_with('#') {
+            continue;
+        }
+        let indent = leading_indent(line);
+        if indent <= parent {
+            return None;
+        }
+        return Some(indent);
+    }
+    None
 }
 
-fn step_input(items: &[Item], step: usize, name: &str) -> Option<String> {
-    let with = find_direct(items, step, "with")?;
-    find_direct(items, with, name).map(|index| unquote(items[index].value.trim()).to_string())
+fn direct_child_value(block: &str, key: &str) -> Option<String> {
+    let child_indent = direct_child_indent(block)?;
+    let prefix = format!("{key}:");
+    for line in block.lines() {
+        if leading_indent(line) != child_indent {
+            continue;
+        }
+        let Some(rest) = line.trim().strip_prefix(&prefix) else {
+            continue;
+        };
+        return Some(unquote(strip_comment(rest).trim()).to_string());
+    }
+    None
 }
 
-fn step_with_action(items: &[Item], action: &str) -> Option<usize> {
-    jobs(items).into_iter().find_map(|job| {
-        steps_of(items, job)
-            .into_iter()
-            .find(|step| uses_value(items, *step).is_some_and(|uses| action_name(uses) == action))
-    })
+fn environment_name(job: &str) -> String {
+    let Some(child_indent) = direct_child_indent(job) else {
+        return String::new();
+    };
+    let lines: Vec<&str> = job.lines().collect();
+    let Some(index) = lines.iter().position(|line| {
+        leading_indent(line) == child_indent && line.trim().starts_with("environment:")
+    }) else {
+        return String::new();
+    };
+    let inline = lines[index]
+        .trim()
+        .strip_prefix("environment:")
+        .unwrap_or("")
+        .trim();
+    if !inline.is_empty() {
+        return unquote(strip_comment(inline)).to_string();
+    }
+    let indent = leading_indent(lines[index]);
+    for line in &lines[index + 1..] {
+        if line.trim().is_empty() || line.trim().starts_with('#') {
+            continue;
+        }
+        if leading_indent(line) <= indent {
+            break;
+        }
+        if let Some(rest) = line.trim().strip_prefix("name:") {
+            return unquote(strip_comment(rest).trim()).to_string();
+        }
+    }
+    String::new()
+}
+
+fn workflow_steps(yaml: &str) -> Vec<String> {
+    let lines: Vec<&str> = yaml.lines().collect();
+    let steps_at = lines
+        .iter()
+        .position(|line| line.trim() == "steps:")
+        .expect("workflow has no steps:");
+    let mut step_indent = None;
+    for line in &lines[steps_at + 1..] {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        assert!(
+            trimmed.starts_with("- "),
+            "the first step is not a sequence item: {line:?}"
+        );
+        step_indent = Some(line.len() - trimmed.len());
+        break;
+    }
+    let step_indent = step_indent.expect("workflow has no steps");
+    let dash = format!("{}- ", " ".repeat(step_indent));
+    let mut steps = Vec::new();
+    let mut current: Option<Vec<&str>> = None;
+    for line in &lines[steps_at + 1..] {
+        if line.starts_with(&dash) {
+            if let Some(buf) = current.take() {
+                steps.push(buf.join("\n"));
+            }
+            current = Some(vec![*line]);
+            continue;
+        }
+        let Some(buf) = current.as_mut() else {
+            continue;
+        };
+        if !line.is_empty() {
+            let indent = line.len() - line.trim_start().len();
+            if indent < step_indent && !line.trim().starts_with('#') {
+                break;
+            }
+        }
+        buf.push(line);
+    }
+    if let Some(buf) = current {
+        steps.push(buf.join("\n"));
+    }
+    assert!(!steps.is_empty(), "workflow has no steps");
+    steps
+}
+
+fn step_with(steps: &[String], needle: &str) -> String {
+    steps
+        .iter()
+        .find(|step| step.contains(needle))
+        .unwrap_or_else(|| panic!("no step contains {needle:?}"))
+        .clone()
+}
+
+fn mapping_value(block: &str, key: &str) -> Option<String> {
+    let prefix = format!("{key}:");
+    for line in block.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some(rest) = trimmed.strip_prefix(&prefix) else {
+            continue;
+        };
+        return Some(unquote(strip_comment(rest).trim()).to_string());
+    }
+    None
 }
 
 fn version_comment(line: &str) -> bool {
@@ -339,174 +484,27 @@ fn version_comment(line: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-#[test]
-fn pages_workflow_triggers_on_master_site_pushes_and_dispatch() {
-    let (_env, text) = load_workflow();
-    let items = parse(&text);
-    let Some(on) = find_top(&items, "on") else {
-        panic!("line 1: missing top-level on");
-    };
-    let Some(push) = find_direct(&items, on, "push") else {
-        panic!("line {}: push trigger is missing", items[on].line);
-    };
-    let Some(branches) = find_direct(&items, push, "branches") else {
-        panic!("line {}: push.branches is missing", items[push].line);
-    };
-    assert_eq!(
-        string_list(&items, branches),
-        vec!["master".to_string()],
-        "line {}: push branches",
-        items[branches].line
-    );
-    let Some(paths) = find_direct(&items, push, "paths") else {
-        panic!("line {}: push.paths is missing", items[push].line);
-    };
-    assert_eq!(
-        string_list(&items, paths),
-        vec!["site/**".to_string()],
-        "line {}: push paths",
-        items[paths].line
-    );
-    assert!(
-        find_direct(&items, on, "workflow_dispatch").is_some(),
-        "line {}: workflow_dispatch trigger is missing",
-        items[on].line
-    );
+fn leading_indent(line: &str) -> usize {
+    line.bytes()
+        .take_while(|byte| *byte == b' ' || *byte == b'\t')
+        .count()
 }
 
-#[test]
-fn pages_workflow_permissions_are_pages_and_id_token_write() {
-    let (_env, text) = load_workflow();
-    let items = parse(&text);
-    assert_eq!(
-        jobs_without_permissions(&text),
-        Vec::<String>::new(),
-        "every job must declare permissions"
-    );
-    let Some(permissions) = find_top(&items, "permissions") else {
-        panic!("missing top-level permissions");
-    };
-    let mut pairs: Vec<(String, String)> = direct_indices(&items, permissions)
-        .into_iter()
-        .filter(|index| !items[*index].key.is_empty())
-        .map(|index| {
-            (
-                items[index].key.clone(),
-                unquote(items[index].value.trim()).to_string(),
-            )
-        })
-        .collect();
-    pairs.sort();
-    assert_eq!(
-        pairs,
-        vec![
-            ("contents".to_string(), "read".to_string()),
-            ("id-token".to_string(), "write".to_string()),
-            ("pages".to_string(), "write".to_string()),
-        ]
-    );
-    let Some(concurrency) = find_top(&items, "concurrency") else {
-        panic!("missing concurrency");
-    };
-    assert_eq!(scalar_or_child(&items, concurrency, "group"), "pages");
+fn strip_comment(value: &str) -> &str {
+    match value.split_once(" #") {
+        Some((head, _)) => head.trim_end(),
+        None => value.trim_end(),
+    }
 }
 
-#[test]
-fn pages_workflow_uploads_the_site_directory() {
-    let (_env, text) = load_workflow();
-    let items = parse(&text);
-    let Some(step) = step_with_action(&items, "actions/upload-pages-artifact") else {
-        panic!("upload-pages-artifact step is missing");
-    };
-    assert_eq!(
-        step_input(&items, step, "path").as_deref(),
-        Some("site"),
-        "line {}: artifact path",
-        items[step].line
-    );
-}
-
-#[test]
-fn pages_workflow_pins_every_action_to_a_commit() {
-    let (_env, text) = load_workflow();
-    let found = uses_lines(&text);
-    let mut actions = Vec::new();
-    for (line_no, action, git_ref) in &found {
-        let source = text
-            .lines()
-            .nth(line_no - 1)
-            .unwrap_or_else(|| panic!("uses line {line_no} is out of range"));
-        if git_ref.is_empty() {
-            actions.push(action.clone());
-            continue;
+fn unquote(value: &str) -> &str {
+    let bytes = value.as_bytes();
+    if bytes.len() >= 2 {
+        let first = bytes[0];
+        let last = bytes[bytes.len() - 1];
+        if (first == b'"' && last == b'"') || (first == b'\'' && last == b'\'') {
+            return &value[1..bytes.len() - 1];
         }
-        assert!(
-            is_pinned_sha(git_ref),
-            "line {line_no}: {action}@{git_ref} is not a 40-hex commit"
-        );
-        assert!(
-            version_comment(source),
-            "line {line_no}: pinned action needs a `# vX.Y.Z` comment"
-        );
-        actions.push(action.clone());
     }
-    assert_eq!(actions, PINNED_ACTIONS);
-}
-
-#[test]
-fn pages_workflow_deploys_from_macos_14_github_pages_environment() {
-    let (_env, text) = load_workflow();
-    let items = parse(&text);
-    let job_ids = jobs(&items);
-    assert!(!job_ids.is_empty(), "pages workflow needs a deploy job");
-    for job in &job_ids {
-        let Some(runs_on) = find_direct(&items, *job, "runs-on") else {
-            panic!(
-                "line {}: job {} has no runs-on",
-                items[*job].line, items[*job].key
-            );
-        };
-        assert_eq!(
-            unquote(items[runs_on].value.trim()),
-            "macos-14",
-            "line {}: runs-on",
-            items[runs_on].line
-        );
-    }
-    let Some(step) = step_with_action(&items, "actions/deploy-pages") else {
-        panic!("deploy-pages step is missing");
-    };
-    let Some(checkout) = step_with_action(&items, "actions/checkout") else {
-        panic!("checkout step is missing");
-    };
-    assert_eq!(
-        step_input(&items, checkout, "persist-credentials").as_deref(),
-        Some("false"),
-        "line {}: checkout must not persist credentials",
-        items[checkout].line
-    );
-    let deploy_job = job_ids.into_iter().find(|job| {
-        steps_of(&items, *job).into_iter().any(|step_index| {
-            uses_value(&items, step_index)
-                .is_some_and(|uses| action_name(uses) == "actions/deploy-pages")
-        })
-    });
-    let Some(deploy_job) = deploy_job else {
-        panic!(
-            "line {}: deploy-pages is not inside a job",
-            items[step].line
-        );
-    };
-    let Some(environment) = find_direct(&items, deploy_job, "environment") else {
-        panic!(
-            "line {}: deploy job has no github-pages environment",
-            items[deploy_job].line
-        );
-    };
-    assert_eq!(
-        scalar_or_child(&items, environment, "name"),
-        "github-pages",
-        "line {}: environment",
-        items[environment].line
-    );
+    value
 }

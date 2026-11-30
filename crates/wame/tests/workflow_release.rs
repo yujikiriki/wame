@@ -8,72 +8,10 @@
 #[allow(dead_code)]
 mod support;
 
-use std::ffi::OsString;
-use std::sync::{Mutex, MutexGuard};
-
 use support::repo_files::{is_pinned_sha, jobs_without_permissions, read_repo_file, uses_lines};
-use tempfile::TempDir;
 
 const WORKFLOW_PATH: &str = ".github/workflows/release.yml";
 const SECRET_MISSING: &str = "MACOS_CERT_P12 secret missing; not publishing";
-
-static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-struct TestEnv {
-    _guard: MutexGuard<'static, ()>,
-    previous_home: Option<OsString>,
-    previous_test: Option<OsString>,
-    _home: TempDir,
-}
-
-fn isolate_process_env() -> TestEnv {
-    let home = TempDir::new().expect("temp home");
-    let guard = ENV_LOCK.lock().unwrap_or_else(|err| err.into_inner());
-    let previous_home = std::env::var_os("HOME");
-    let previous_test = std::env::var_os("WAME_TEST");
-    // SAFETY: ENV_LOCK is held until TestEnv drops, and drop restores both
-    // variables before that guard is released. Integration tests in this
-    // binary are the only code that takes the lock.
-    unsafe {
-        std::env::set_var("HOME", home.path());
-        std::env::set_var("WAME_TEST", "1");
-    }
-    TestEnv {
-        _guard: guard,
-        previous_home,
-        previous_test,
-        _home: home,
-    }
-}
-
-impl Drop for TestEnv {
-    fn drop(&mut self) {
-        // SAFETY: `_guard` is still held; fields drop only after this impl returns.
-        unsafe {
-            restore_var("HOME", self.previous_home.take());
-            restore_var("WAME_TEST", self.previous_test.take());
-        }
-    }
-}
-
-/// Restores one environment variable.
-///
-/// # Safety
-///
-/// The caller must hold `ENV_LOCK` so no other test in this process reads or
-/// writes the same variable while it is being replaced.
-unsafe fn restore_var(name: &str, previous: Option<OsString>) {
-    match previous {
-        Some(value) => {
-            // SAFETY: caller holds `ENV_LOCK` for this variable.
-            unsafe { std::env::set_var(name, value) }
-        }
-        None => {
-            // SAFETY: caller holds `ENV_LOCK` for this variable.
-            unsafe { std::env::remove_var(name) }
-        }
-    }
-}
 
 fn workflow() -> String {
     read_repo_file(WORKFLOW_PATH)
@@ -237,7 +175,6 @@ fn run_scripts(yaml: &str) -> Vec<String> {
 
 #[test]
 fn release_triggers_only_on_push_tags_v() {
-    let _env = isolate_process_env();
     let on = top_level_section(&workflow(), "on");
     assert!(on.contains("push:"), "on:\n{on}");
     assert!(
@@ -261,7 +198,6 @@ fn release_triggers_only_on_push_tags_v() {
 
 #[test]
 fn release_permissions_are_contents_write() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     assert!(
         jobs_without_permissions(&yaml).is_empty(),
@@ -276,7 +212,6 @@ fn release_permissions_are_contents_write() {
 
 #[test]
 fn release_job_runs_on_macos_14() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let runs_on: Vec<_> = yaml
         .lines()
@@ -288,7 +223,6 @@ fn release_job_runs_on_macos_14() {
 
 #[test]
 fn third_party_actions_are_pinned_and_checkout_drops_credentials() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let mut pinned = 0;
     let mut saw_checkout = false;
@@ -325,7 +259,6 @@ fn third_party_actions_are_pinned_and_checkout_drops_credentials() {
 
 #[test]
 fn release_steps_follow_the_contract_order() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let anchors = [
         "runs-on: macos-14",
@@ -357,7 +290,6 @@ fn release_steps_follow_the_contract_order() {
 
 #[test]
 fn tag_is_compared_with_the_cargo_version_before_build() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let step = step_with(&workflow_steps(&yaml), "cargo metadata");
     assert!(
@@ -388,7 +320,6 @@ fn tag_is_compared_with_the_cargo_version_before_build() {
 
 #[test]
 fn missing_certificate_fails_before_publish() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let step = step_with(&workflow_steps(&yaml), SECRET_MISSING);
     assert!(
@@ -402,7 +333,6 @@ fn missing_certificate_fails_before_publish() {
 
 #[test]
 fn gate_installs_pinned_cargo_deny_and_adds_both_targets() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let deny = step_with(&workflow_steps(&yaml), "cargo-deny");
     assert!(
@@ -420,7 +350,6 @@ fn gate_installs_pinned_cargo_deny_and_adds_both_targets() {
 
 #[test]
 fn temporary_keychain_imports_the_certificate_before_packaging() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let step = step_with(&workflow_steps(&yaml), "security create-keychain");
     for needle in [
@@ -458,7 +387,6 @@ fn temporary_keychain_imports_the_certificate_before_packaging() {
 
 #[test]
 fn developer_id_settings_are_applied_only_when_present() {
-    let _env = isolate_process_env();
     let steps = workflow_steps(&workflow());
     let step = step_with(&steps, "DEVELOPER_ID=1");
     let set_at = step.find("DEVELOPER_ID=1").expect("DEVELOPER_ID=1");
@@ -486,7 +414,6 @@ fn developer_id_settings_are_applied_only_when_present() {
 
 #[test]
 fn lipo_archs_checks_both_binaries_for_both_architectures() {
-    let _env = isolate_process_env();
     let step = step_with(&workflow_steps(&workflow()), "lipo -archs");
     assert!(
         names_cli_binary(&step),
@@ -506,7 +433,6 @@ fn lipo_archs_checks_both_binaries_for_both_architectures() {
 
 #[test]
 fn checksums_name_both_packages() {
-    let _env = isolate_process_env();
     let step = step_with(&workflow_steps(&workflow()), "shasum -a 256");
     assert!(step.contains("cd dist"), "{step}");
     assert!(step.contains("Wame.pkg"), "{step}");
@@ -522,7 +448,6 @@ fn checksums_name_both_packages() {
 
 #[test]
 fn gh_release_create_names_the_three_assets() {
-    let _env = isolate_process_env();
     let step = step_with(&workflow_steps(&workflow()), "gh release create");
     assert!(step.contains("GH_TOKEN"), "{step}");
     assert!(step.contains("github.token"), "{step}");
@@ -542,7 +467,6 @@ fn gh_release_create_names_the_three_assets() {
 
 #[test]
 fn keychain_is_deleted_with_if_always() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     // Plain text: the structural helper drops `if:` after a `|` run block.
     assert!(
@@ -560,7 +484,6 @@ fn keychain_is_deleted_with_if_always() {
 
 #[test]
 fn run_scripts_do_not_interpolate_github_expressions() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let scripts = run_scripts(&yaml);
     assert!(!scripts.is_empty(), "workflow has no run steps");
@@ -574,7 +497,6 @@ fn run_scripts_do_not_interpolate_github_expressions() {
 
 #[test]
 fn self_signed_identity_is_trusted_and_ad_hoc_is_refused() {
-    let _env = isolate_process_env();
     let yaml = workflow();
     let steps = workflow_steps(&yaml);
     let keychain = step_with(&steps, "security create-keychain");
@@ -617,7 +539,6 @@ fn self_signed_identity_is_trusted_and_ad_hoc_is_refused() {
 
 #[test]
 fn notary_profile_uses_the_temporary_keychain() {
-    let _env = isolate_process_env();
     let step = step_with(&workflow_steps(&workflow()), "store-credentials");
     let store_at = step.find("store-credentials").expect("store-credentials");
     let default_at = step
