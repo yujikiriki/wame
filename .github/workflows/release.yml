@@ -49,7 +49,7 @@ jobs:
           fi
 
       - name: Install cargo-deny
-        run: cargo install cargo-deny --version 0.21.0 --locked
+        run: cargo install cargo-deny --version 0.22.2 --locked
 
       - name: Run the gate
         run: scripts/gate.sh

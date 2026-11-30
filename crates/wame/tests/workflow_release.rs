@@ -406,8 +406,8 @@ fn gate_installs_pinned_cargo_deny_and_adds_both_targets() {
     let yaml = workflow();
     let deny = step_with(&workflow_steps(&yaml), "cargo-deny");
     assert!(
-        deny.contains("--version 0.21.0"),
-        "cargo-deny must be pinned to 0.21.0:\n{deny}"
+        deny.contains("--version 0.22.2"),
+        "cargo-deny must be pinned to 0.22.2:\n{deny}"
     );
     assert!(deny.contains("--locked"), "{deny}");
     let targets = step_with(&workflow_steps(&yaml), "rustup target add");
