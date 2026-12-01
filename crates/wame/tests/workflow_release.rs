@@ -218,7 +218,7 @@ fn release_job_runs_on_macos_14() {
         .filter(|line| line.contains("runs-on:"))
         .map(str::trim)
         .collect();
-    assert_eq!(runs_on, vec!["runs-on: macos-14"]);
+    assert_eq!(runs_on, vec!["runs-on: macos-15"]);
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn third_party_actions_are_pinned_and_checkout_drops_credentials() {
 fn release_steps_follow_the_contract_order() {
     let yaml = workflow();
     let anchors = [
-        "runs-on: macos-14",
+        "runs-on: macos-15",
         "actions/checkout@",
         "persist-credentials: false",
         "GITHUB_REF_NAME#v",

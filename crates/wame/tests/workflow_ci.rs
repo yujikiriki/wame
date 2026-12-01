@@ -70,7 +70,7 @@ jobs:
         "job permissions helper was not applied:\n{joined}"
     );
     assert!(
-        joined.contains("macos-14"),
+        joined.contains("macos-15"),
         "ubuntu runner was accepted:\n{joined}"
     );
     assert!(
@@ -334,10 +334,10 @@ fn split_simple(content: &str) -> Option<(String, String)> {
 fn runner_violations(yaml: &str) -> Vec<String> {
     let labels = runner_labels(yaml);
     if labels.is_empty() {
-        return vec!["runs-on must be macos-14".to_string()];
+        return vec!["runs-on must be macos-15".to_string()];
     }
-    if labels.iter().any(|label| label != "macos-14") {
-        return vec![format!("runs-on must be macos-14, found {labels:?}")];
+    if labels.iter().any(|label| label != "macos-15") {
+        return vec![format!("runs-on must be macos-15, found {labels:?}")];
     }
     Vec::new()
 }
@@ -614,7 +614,7 @@ name: ci
   contents: read
 jobs:
   gate:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@{CHECKOUT_SHA} # v4.2.2
         with:
@@ -645,7 +645,7 @@ jobs:
   gate:
     permissions:
       contents: read
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@{CHECKOUT_SHA} # v4.2.2
         with:

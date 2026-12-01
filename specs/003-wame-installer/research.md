@@ -135,9 +135,9 @@ Each entry: decision, rationale, alternatives considered.
 
 ## R11. CI and release
 
-- **Decision**: `.github/workflows/ci.yml` (push, pull_request; `macos-14`): checkout, install stable
+- **Decision**: `.github/workflows/ci.yml` (push, pull_request; `macos-15`): checkout, install stable
   toolchain + `cargo-deny` (pinned version), `scripts/gate.sh`, then `rustup toolchain install 1.89` and
-  `cargo +1.89 build -p wame --locked`. `release.yml` (push tags `v*`; `macos-14`; `permissions:
+  `cargo +1.89 build -p wame --locked`. `release.yml` (push tags `v*`; `macos-15`; `permissions:
   contents: write`): version check against `cargo metadata`, gate, both targets, import certificate into a
   temporary keychain (`security create-keychain`, `import`, `set-key-partition-list`, delete in an
   `always()` step), `scripts/package.sh`, `shasum -a 256 dist/*.pkg > dist/SHA256SUMS`, `gh release create

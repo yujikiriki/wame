@@ -1,6 +1,6 @@
 # Contract: GitHub Actions workflows
 
-All jobs: `runs-on: macos-14`; every `uses:` pinned to a 40-hex commit SHA with a `# vX.Y.Z` comment;
+All jobs: `runs-on: macos-15`; every `uses:` pinned to a 40-hex commit SHA with a `# vX.Y.Z` comment;
 every job declares `permissions`; `actions/checkout` with `persist-credentials: false` where nothing is
 pushed.
 

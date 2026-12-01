@@ -25,7 +25,7 @@ on: push
 # - uses: actions/checkout@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@8f4b7f84864484a7bf31766abe9204da3cbe65b3 # v6.0.0
         with:
@@ -268,9 +268,9 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
   package:
-    runs-on: macos-14
+    runs-on: macos-15
 ";
     assert_eq!(
         jobs_without_permissions(workflow_level),
@@ -283,7 +283,7 @@ name: Late
 on: push
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
 permissions: read-all
 ";
     assert_eq!(
@@ -297,7 +297,7 @@ permissions: read-all
   contents: read
 jobs:
   \"build-image\":
-    runs-on: macos-14
+    runs-on: macos-15
 ";
     assert_eq!(
         jobs_without_permissions(quoted_workflow_permissions),
@@ -312,12 +312,12 @@ on:
     tags: ['v*']
 jobs:
   publish:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - run: echo publish
   notify:
     permissions: contents: write
-    runs-on: macos-14
+    runs-on: macos-15
 ";
     assert_eq!(
         jobs_without_permissions(one_job_sets_permissions),
@@ -327,12 +327,12 @@ jobs:
     let source_order = "\
 jobs:
   zebra:
-    runs-on: macos-14
+    runs-on: macos-15
   alpha:
     permissions: { contents: read }
-    runs-on: macos-14
+    runs-on: macos-15
   middle:
-    runs-on: macos-14
+    runs-on: macos-15
 ";
     assert_eq!(
         jobs_without_permissions(source_order),
@@ -343,7 +343,7 @@ jobs:
 jobs:
   build:
     # permissions: contents: read
-    runs-on: macos-14
+    runs-on: macos-15
 ";
     assert_eq!(
         jobs_without_permissions(comment_is_not_a_key),
@@ -353,7 +353,7 @@ jobs:
     let echo_is_not_a_key = "\
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - run: echo permissions: contents: read
 ";
@@ -367,7 +367,7 @@ name: Deep
 on: push
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: nope
         permissions:
@@ -389,7 +389,7 @@ on:
         required: false
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
 ";
     assert_eq!(
         jobs_without_permissions(input_named_permissions),
@@ -400,13 +400,13 @@ jobs:
     let quoted_job = "\
 jobs:
   \"build-image\":
-    runs-on: macos-14
+    runs-on: macos-15
 ";
     assert_eq!(
         jobs_without_permissions(quoted_job),
         vec!["build-image".to_string()]
     );
 
-    let crlf = "name: CI\r\non: push\r\njobs:\r\n  build:\r\n    runs-on: macos-14\r\n";
+    let crlf = "name: CI\r\non: push\r\njobs:\r\n  build:\r\n    runs-on: macos-15\r\n";
     assert_eq!(jobs_without_permissions(crlf), vec!["build".to_string()]);
 }

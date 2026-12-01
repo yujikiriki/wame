@@ -35,7 +35,7 @@ Desktop config (existing), app data dir (existing, 0700/0600). No new data forma
 `package_script.rs`, `site.rs`, `workflow_{ci,release,pages}.rs`, `docs_readme.rs`,
 `repo_files_helpers.rs` (+ `support/repo_files.rs`); in `crates/wame-tray/tests`: `sync_once.rs`. Owner-run end-to-end in [quickstart.md](quickstart.md).
 
-**Target Platform**: macOS 13+ on Apple Silicon and Intel; GitHub-hosted `macos-14` runners; GitHub Pages.
+**Target Platform**: macOS 13+ on Apple Silicon and Intel; GitHub-hosted `macos-15` runners; GitHub Pages.
 
 **Project Type**: CLI + menu-bar desktop app + packaging/release tooling + static page.
 

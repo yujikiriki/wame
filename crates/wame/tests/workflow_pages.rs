@@ -118,7 +118,7 @@ fn pages_workflow_deploys_from_macos_14_github_pages_environment() {
     for job in &jobs {
         assert_eq!(
             direct_child_value(job, "runs-on").as_deref(),
-            Some("macos-14"),
+            Some("macos-15"),
             "runs-on\n{job}"
         );
     }
