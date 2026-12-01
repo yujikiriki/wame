@@ -95,7 +95,7 @@ mod tests {
     fn glyph_rgb_bytes_are_black() {
         let buf = glyph();
         assert_eq!(buf.len(), RGBA_LEN);
-        for pixel in buf.chunks_exact(4) {
+        for pixel in buf.as_chunks::<4>().0 {
             assert_eq!(
                 &pixel[..3],
                 &[0, 0, 0],
@@ -107,7 +107,12 @@ mod tests {
     #[test]
     fn glyph_alpha_covers_more_than_10_and_less_than_90_percent() {
         let buf = glyph();
-        let covered = buf.chunks_exact(4).filter(|pixel| pixel[3] > 0).count();
+        let covered = buf
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|pixel| pixel[3] > 0)
+            .count();
         assert!(
             covered * 100 > PIXELS * 10,
             "alpha covers {covered}/{PIXELS} pixels; need more than 10%"

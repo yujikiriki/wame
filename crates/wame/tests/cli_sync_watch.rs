@@ -411,10 +411,8 @@ fn interval_millis(text: &str) -> Option<u64> {
         (rest, 3_600_000u128)
     } else if let Some(rest) = text.strip_suffix('m') {
         (rest, 60_000u128)
-    } else if let Some(rest) = text.strip_suffix('s') {
-        (rest, 1_000u128)
     } else {
-        return None;
+        (text.strip_suffix('s')?, 1_000u128)
     };
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
