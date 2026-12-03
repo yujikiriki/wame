@@ -35,7 +35,7 @@ Expect: verification passes, layout as in [package.md](contracts/package.md), `L
 ## 3. Build the package
 
 ```bash
-scripts/package.sh                 # universal; signs with "wame Local Signing" or ad hoc + warning
+scripts/package.sh                 # universal; signs with "wame" or ad hoc + warning
 pkgutil --payload-files dist/Wame.pkg | grep 'Applications/Wame.app/Contents/MacOS/wame'
 lipo -archs dist/stage/Applications/Wame.app/Contents/MacOS/wame   # x86_64 arm64
 ```
@@ -50,7 +50,7 @@ WAME_PKG_DRY_RUN=1 WAME_PKG_CONSOLE_USER=root sh packaging/scripts/postinstall  
 
 ## 5. Owner: one-time signing setup
 
-1. Keychain Access → Certificate Assistant → Create a Certificate: name `wame Local Signing`, type Code
+1. Keychain Access → Certificate Assistant → Create a Certificate: name `wame`, type Code
    Signing. Then `security find-identity -v -p codesigning` lists it.
 2. Export it as `wame.p12` with a password; `base64 -i wame.p12 | gh secret set MACOS_CERT_P12`;
    `gh secret set MACOS_CERT_PASSWORD`.

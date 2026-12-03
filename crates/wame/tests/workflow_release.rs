@@ -501,7 +501,7 @@ fn self_signed_identity_is_trusted_and_ad_hoc_is_refused() {
     let steps = workflow_steps(&yaml);
     let keychain = step_with(&steps, "security create-keychain");
     assert!(
-        keychain.contains("security find-certificate -c \"wame Local Signing\""),
+        keychain.contains("security find-certificate -c \"wame\""),
         "{keychain}"
     );
     assert!(
@@ -512,21 +512,15 @@ fn self_signed_identity_is_trusted_and_ad_hoc_is_refused() {
         keychain.contains("find-identity -v -p codesigning"),
         "{keychain}"
     );
+    assert!(keychain.contains("grep -F '\"wame\"'"), "{keychain}");
     assert!(
-        keychain.contains("grep -F '\"wame Local Signing\"'"),
+        keychain.contains("signing identity 'wame' not usable; not publishing"),
         "{keychain}"
     );
-    assert!(
-        keychain.contains("signing identity 'wame Local Signing' not usable; not publishing"),
-        "{keychain}"
-    );
-    assert!(
-        keychain.contains("SIGN_IDENTITY=wame Local Signing"),
-        "{keychain}"
-    );
+    assert!(keychain.contains("SIGN_IDENTITY=wame"), "{keychain}");
     let guard = step_with(&steps, "Signature=adhoc");
     assert!(guard.contains("codesign -dvv"), "{guard}");
-    assert!(guard.contains("Authority=wame Local Signing"), "{guard}");
+    assert!(guard.contains("Authority=wame"), "{guard}");
     assert!(guard.contains("DEVELOPER_ID"), "{guard}");
     let package = line_no(&yaml, "scripts/package.sh");
     let guard_line = line_no(&yaml, "Signature=adhoc");

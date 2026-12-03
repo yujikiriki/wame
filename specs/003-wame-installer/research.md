@@ -76,7 +76,7 @@ Each entry: decision, rationale, alternatives considered.
 
 ## R7. Signing
 
-- **Decision**: `scripts/package.sh` reads `SIGN_IDENTITY` (default `wame Local Signing`; `-` = ad hoc;
+- **Decision**: `scripts/package.sh` reads `SIGN_IDENTITY` (default `wame`; `-` = ad hoc;
   if the default identity is missing locally it falls back to ad hoc with a warning). Order: sign
   `Contents/MacOS/wame` with `--identifier dev.wame.cli`, then the app (`--identifier dev.wame.tray`).
   With `DEVELOPER_ID=1` it adds `--options runtime --timestamp`, and the pkg is signed with
@@ -85,7 +85,7 @@ Each entry: decision, rationale, alternatives considered.
 - **Rationale**: TCC keys a grant to the code's designated requirement (identifier + certificate leaf);
   the same self-signed certificate everywhere keeps it stable across updates (SC-003). Ad hoc changes on
   every build.
-- **Owner setup**: create a self-signed "Code Signing" certificate named `wame Local Signing` in
+- **Owner setup**: create a self-signed "Code Signing" certificate named `wame` in
   Keychain Access → Certificate Assistant; export as `.p12`; `gh secret set MACOS_CERT_P12` (base64) and
   `MACOS_CERT_PASSWORD`.
 

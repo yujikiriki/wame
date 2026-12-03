@@ -66,11 +66,11 @@ raise SystemExit(1)
 )
 
 if [ -z "${SIGN_IDENTITY+x}" ]; then
-  SIGN_IDENTITY="wame Local Signing"
+  SIGN_IDENTITY="wame"
 fi
-if [ "$SIGN_IDENTITY" = "wame Local Signing" ]; then
-  if ! security find-identity -v -p codesigning | grep -F '"wame Local Signing"' >/dev/null; then
-    echo 'warning: signing identity "wame Local Signing" not found; using ad hoc' >&2
+if [ "$SIGN_IDENTITY" = "wame" ]; then
+  if ! security find-identity -v -p codesigning | grep -F '"wame"' >/dev/null; then
+    echo 'warning: signing identity "wame" not found; using ad hoc' >&2
     SIGN_IDENTITY="-"
   fi
 fi

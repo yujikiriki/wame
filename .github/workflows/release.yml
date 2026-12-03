@@ -110,13 +110,13 @@ jobs:
               echo "WAME_INSTALLER_IDENTITY"
             } >> "$GITHUB_ENV"
           else
-            security find-certificate -c "wame Local Signing" -p "$keychain" > "$RUNNER_TEMP/wame-cert.pem"
+            security find-certificate -c "wame" -p "$keychain" > "$RUNNER_TEMP/wame-cert.pem"
             sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/wame-cert.pem"
-            if ! security find-identity -v -p codesigning "$keychain" | grep -F '"wame Local Signing"' >/dev/null; then
-              echo "signing identity 'wame Local Signing' not usable; not publishing" >&2
+            if ! security find-identity -v -p codesigning "$keychain" | grep -F '"wame"' >/dev/null; then
+              echo "signing identity 'wame' not usable; not publishing" >&2
               exit 1
             fi
-            echo "SIGN_IDENTITY=wame Local Signing" >> "$GITHUB_ENV"
+            echo "SIGN_IDENTITY=wame" >> "$GITHUB_ENV"
           fi
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
           existing=$(security list-keychains -d user | sed 's/^[[:space:]]*"//; s/"[[:space:]]*$//')
@@ -138,9 +138,9 @@ jobs:
           esac
           if [ -z "${DEVELOPER_ID:-}" ]; then
             case "$info" in
-              *"Authority=wame Local Signing"*) ;;
+              *"Authority=wame"*) ;;
               *)
-                echo "expected Authority=wame Local Signing; not publishing" >&2
+                echo "expected Authority=wame; not publishing" >&2
                 exit 1
                 ;;
             esac

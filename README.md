@@ -154,9 +154,9 @@ sudo /Applications/Wame.app/Contents/Resources/uninstall.sh --purge
 
 Push a tag `v<version>` that matches the workspace version, for example `v0.1.0`. The pipeline checks the two versions, runs the gate, builds the universal app and the installer, signs them, and publishes a release named after the tag. The release holds `Wame.pkg`, `Wame-<version>.pkg`, and `SHA256SUMS`, plus generated notes. The fixed name `Wame.pkg` is what the latest link downloads. If `MACOS_CERT_P12` is empty the job stops before publishing, with `MACOS_CERT_P12 secret missing; not publishing`. When the Developer ID secrets are set, that job signs with them and notarizes the installer instead of the self-signed identity.
 
-The owner sets two secrets once. `MACOS_CERT_P12` is the base64 of the exported `wame Local Signing` identity, certificate and private key together. `MACOS_CERT_PASSWORD` is the password used for that export.
+The owner sets two secrets once. `MACOS_CERT_P12` is the base64 of the exported `wame` identity, certificate and private key together. `MACOS_CERT_PASSWORD` is the password used for that export.
 
-Create the identity once, on the owner's Mac. Keychain Access → Certificate Assistant → Create a Certificate: name `wame Local Signing`, type Code Signing. Open the certificate, then Trust → Code Signing: Always Trust. Check that `security find-identity -v -p codesigning` lists it. An untrusted certificate stays hidden from `security find-identity -v`, and `scripts/package.sh` then falls back to ad hoc. Export the certificate and its private key as `wame.p12`:
+Create the identity once, on the owner's Mac. Keychain Access → Certificate Assistant → Create a Certificate: name `wame`, type Code Signing. Open the certificate, then Trust → Code Signing: Always Trust. Check that `security find-identity -v -p codesigning` lists it. An untrusted certificate stays hidden from `security find-identity -v`, and `scripts/package.sh` then falls back to ad hoc. Export the certificate and its private key as `wame.p12`:
 
 ```bash
 base64 -i wame.p12 | gh secret set MACOS_CERT_P12

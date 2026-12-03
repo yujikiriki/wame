@@ -45,7 +45,7 @@ pushed.
 
 | Secret | Content |
 |---|---|
-| `MACOS_CERT_P12` | base64 of the exported `wame Local Signing` identity |
+| `MACOS_CERT_P12` | base64 of the exported `wame` identity |
 | `MACOS_CERT_PASSWORD` | its export password |
 | optional `DEVELOPER_ID_APP_P12`, `DEVELOPER_ID_INSTALLER_P12`, `DEVELOPER_ID_PASSWORD`, `NOTARY_APPLE_ID`, `NOTARY_TEAM_ID`, `NOTARY_PASSWORD` | Developer ID path |
 

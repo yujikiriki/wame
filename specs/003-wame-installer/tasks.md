@@ -144,7 +144,7 @@ owner installs it (quickstart §6).
   `./Applications/Wame.app/Contents/MacOS/wame` and no path under `./Library` (FR-005). The real
   packaging files are exercised by T021 (quickstart §2–§3) and the release workflow. Files: `scripts/package.sh`,
   `.gitignore`, `crates/wame/tests/package_script.rs`.
-- [ ] T009 (owner-run) [US1] Quickstart §5.1 (create the `wame Local Signing` certificate) and §6
+- [ ] T009 (owner-run) [US1] Quickstart §5.1 (create the `wame` certificate) and §6
   (install `dist/Wame.pkg` on the owner's Mac; every check in §6, including the background sync through
   the app within 15 minutes).
 

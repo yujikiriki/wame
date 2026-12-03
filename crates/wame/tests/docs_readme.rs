@@ -52,7 +52,7 @@ const RELEASES_IN_ORDER: [&str; 12] = [
     "Wame.pkg",
     "SHA256SUMS",
     "MACOS_CERT_P12",
-    "wame Local Signing",
+    "`wame` identity",
     "MACOS_CERT_PASSWORD",
     "Certificate Assistant",
     "Code Signing",

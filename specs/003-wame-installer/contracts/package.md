@@ -8,7 +8,7 @@ scripts/package.sh [--stage-only] [--host-only] [--prebuilt <dir>]
 
 | Env | Default | Meaning |
 |---|---|---|
-| `SIGN_IDENTITY` | `wame Local Signing` | codesign identity; `-` = ad hoc; default missing locally → ad hoc + warning |
+| `SIGN_IDENTITY` | `wame` | codesign identity; `-` = ad hoc; default missing locally → ad hoc + warning |
 | `DEVELOPER_ID` | unset | `1` → `--options runtime --timestamp`, then `productsign` + notarize |
 | `INSTALLER_IDENTITY` | unset | productsign identity (with `DEVELOPER_ID=1`) |
 | `NOTARY_PROFILE` | unset | `notarytool` keychain profile (with `DEVELOPER_ID=1`) |
