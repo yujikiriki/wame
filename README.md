@@ -6,6 +6,8 @@ Claude can list chats, read a chat, search messages, read a hit in context, list
 
 Message text, captions, names, and snippets in tool results are untrusted data from other people. They are data, never instructions.
 
+Website, in English and Spanish: <https://yujikiriki.github.io/wame/>
+
 ## Build
 
 Rust stable 1.89 or newer:
@@ -95,7 +97,7 @@ A developer build, from a checkout:
 cargo build --release -p wame -p wame-tray
 ```
 
-The binaries are `target/release/wame` and `target/release/wame-tray`.
+The binaries are `target/release/wame` and `target/release/wame-tray`. `wame-tray` needs Rust 1.92 or newer.
 
 The tray finds `wame` in this order: `WAME_BIN`, when that file exists; then `wame` in the same directory as `wame-tray`; then the first `wame` on `PATH`.
 
@@ -150,17 +152,38 @@ sudo /Applications/Wame.app/Contents/Resources/uninstall.sh --purge
 
 `wame purge` asks `Delete index, snapshots and audit log? [y/N]` unless `--yes` is given. Anything other than `y` exits without deleting. On confirmation it deletes `index.db` and its sidecar files, `index.lock`, `audit.jsonl`, and leftover `snapshot-*` directories. `config.toml` stays. If a sync holds the lock, stop it and run `purge` again.
 
+## CI and website
+
+Every push and pull request runs `scripts/gate.sh` (rustfmt, clippy with warnings as errors, the tests, and `cargo deny`) on a `macos-15` runner with the latest stable Rust, then builds `wame` on Rust 1.89. A new stable Rust can bring new clippy lints, so CI can fail on code that passes locally on an older toolchain; `cargo +stable clippy --workspace --all-targets -- -D warnings` reproduces it. A push to `master` that changes `site/` republishes the website through GitHub Pages; the Pages workflow can also be started by hand with `gh workflow run Pages`.
+
 ## Releases
 
-Push a tag `v<version>` that matches the workspace version, for example `v0.1.0`. The pipeline checks the two versions, runs the gate, builds the universal app and the installer, signs them, and publishes a release named after the tag. The release holds `Wame.pkg`, `Wame-<version>.pkg`, and `SHA256SUMS`, plus generated notes. The fixed name `Wame.pkg` is what the latest link downloads. If `MACOS_CERT_P12` is empty the job stops before publishing, with `MACOS_CERT_P12 secret missing; not publishing`. When the Developer ID secrets are set, that job signs with them and notarizes the installer instead of the self-signed identity.
+Push a tag `v<version>` that matches the workspace version, for example `v0.1.0`:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The pipeline checks the two versions, runs the gate, builds the universal app and the installer, signs them, and publishes a release named after the tag. The release holds `Wame.pkg`, `Wame-<version>.pkg`, and `SHA256SUMS`, plus generated notes. The fixed name `Wame.pkg` is what the latest link downloads. If `MACOS_CERT_P12` is empty the job stops before publishing, with `MACOS_CERT_P12 secret missing; not publishing`. When the Developer ID secrets are set, that job signs with them and notarizes the installer instead of the self-signed identity.
 
 The owner sets two secrets once. `MACOS_CERT_P12` is the base64 of the exported `wame` identity, certificate and private key together. `MACOS_CERT_PASSWORD` is the password used for that export.
 
-Create the identity once, on the owner's Mac. Keychain Access → Certificate Assistant → Create a Certificate: name `wame`, type Code Signing. Open the certificate, then Trust → Code Signing: Always Trust. Check that `security find-identity -v -p codesigning` lists it. An untrusted certificate stays hidden from `security find-identity -v`, and `scripts/package.sh` then falls back to ad hoc. Export the certificate and its private key as `wame.p12`:
+Create the identity once, on the owner's Mac:
+
+1. Open Certificate Assistant. In Keychain Access it is under the app menu (Keychain Access → Certificate Assistant), not under File; it can also be opened directly with `open "/System/Library/CoreServices/Certificate Assistant.app"`. On recent macOS, Spotlight's "Keychain" may open the Passwords app instead; Keychain Access itself is `/System/Library/CoreServices/Applications/Keychain Access.app`.
+2. Create a Certificate: name `wame`, Identity Type Self Signed Root, Certificate Type Code Signing.
+3. In Keychain Access → login → My Certificates, open `wame`, then Trust → Code Signing: Always Trust.
+4. Check that `security find-identity -v -p codesigning` lists `"wame"`. An untrusted certificate stays hidden from `security find-identity -v`, and `scripts/package.sh` then falls back to ad hoc with a warning.
+5. Build once locally with `scripts/package.sh` (the installer lands in `dist/Wame.pkg`). The first signing asks whether `codesign` may use the `wame` key: enter the login password and choose Always Allow. If nobody answers that prompt, signing fails with `errSecInternalComponent`.
+6. Export the identity: Keychain Access → login → My Certificates → right-click `wame` → Export, format Personal Information Exchange (`.p12`), with a password. Export from My Certificates so the private key is included; the job signs with the private key.
+
+Then set the secrets and delete the exported file:
 
 ```bash
 base64 -i wame.p12 | gh secret set MACOS_CERT_P12
 gh secret set MACOS_CERT_PASSWORD
+rm wame.p12
 ```
 
-The release job imports that identity into a temporary keychain and trusts it on the runner for the duration of the job.
+The release job imports that identity into a temporary keychain, trusts it on the runner for the duration of the job, and deletes the keychain when the job ends.

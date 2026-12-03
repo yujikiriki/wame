@@ -12,3 +12,13 @@
 
 # Beads passive export (data syncs via refs/dolt/data)
 .beads/issues.jsonl
+
+# Signing material and local secrets: never commit
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.mobileprovision
+.env
+.env.*

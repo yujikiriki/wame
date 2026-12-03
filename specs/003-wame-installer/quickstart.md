@@ -50,11 +50,16 @@ WAME_PKG_DRY_RUN=1 WAME_PKG_CONSOLE_USER=root sh packaging/scripts/postinstall  
 
 ## 5. Owner: one-time signing setup
 
-1. Keychain Access → Certificate Assistant → Create a Certificate: name `wame`, type Code
-   Signing. Then `security find-identity -v -p codesigning` lists it.
-2. Export it as `wame.p12` with a password; `base64 -i wame.p12 | gh secret set MACOS_CERT_P12`;
-   `gh secret set MACOS_CERT_PASSWORD`.
-3. `gh api -X POST repos/yujikiriki/wame/pages -f build_type=workflow` (Pages source: GitHub Actions).
+1. Keychain Access → Certificate Assistant (app menu, not File; or open
+   `/System/Library/CoreServices/Certificate Assistant.app`) → Create a Certificate: name `wame`,
+   Identity Type Self Signed Root, Certificate Type Code Signing. In My Certificates, set Trust →
+   Code Signing: Always Trust. Then `security find-identity -v -p codesigning` lists `"wame"`.
+2. First local `scripts/package.sh`: allow `codesign` to use the `wame` key (Always Allow); an
+   unanswered prompt fails with `errSecInternalComponent`.
+3. Export `wame` from My Certificates (so the private key is included) as `wame.p12` with a
+   password; `base64 -i wame.p12 | gh secret set MACOS_CERT_P12`; `gh secret set MACOS_CERT_PASSWORD`;
+   then delete `wame.p12`. Full steps: README "Releases".
+4. `gh api -X POST repos/yujikiriki/wame/pages -f build_type=workflow` (Pages source: GitHub Actions).
 
 ## 6. Owner: install on the Mac (SC-001, SC-002)
 
